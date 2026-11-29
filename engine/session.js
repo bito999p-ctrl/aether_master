@@ -2,10 +2,10 @@
 // High-level engine API shared by the browser worker and the Node harness.
 import { resample } from './resample.js';
 import { renderOffline, renderLimiter, boostAt } from './chain.js';
-import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, glueLevels, calibrateGlue, hfLoud, kickCrest, abruptEnd } from './analyze.js';
+import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, abruptEnd } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, tameKick, AIR_CAP, SPIKE_CAP, TOP_CAP } from './prescribe.js';
+import { prescribe, applyPrefs, tameAir, liftHigh, tameKick, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -95,7 +95,9 @@ export class Session {
     const o = renderLimiter(this.pre.L, this.pre.R, this.fs, params);
     const s = airShare(o.L, o.R, this.fs);
     const topDb = +(topSurge(o.L, o.R, this.fs) - TOP_CAP).toFixed(2);
-    return s == null ? { shareDb: 0, spikeDb: 0, topDb } : { shareDb: +(s.share - AIR_CAP).toFixed(2), spikeDb: +(s.crest - SPIKE_CAP).toFixed(2), topDb };
+    const h = hfPeaks(o.L, o.R, this.fs);
+    const pk = h == null ? {} : { crashDb: +(h.crash - CRASH_CAP).toFixed(2), hatDb: +(h.hat - HAT_CAP).toFixed(2) };
+    return s == null ? { shareDb: 0, spikeDb: 0, topDb, ...pk } : { shareDb: +(s.share - AIR_CAP).toFixed(2), spikeDb: +(s.crest - SPIKE_CAP).toFixed(2), topDb, ...pk };
   }
 
   // Loud-part >5 kHz and >12 kHz shares (dB) of the loudness-locked master, with every loud-only bell in place.

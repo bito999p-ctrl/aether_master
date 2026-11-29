@@ -446,6 +446,35 @@ export function topSurge(L, R, fs) {
   return db(pct(el, 95) / (median(el) + 1e-30));
 }
 
+// Cymbal / hi-hat peaks of a render (2026-11-29), dB re full band, on the loud 30% of blocks:
+// crash = 95th percentile of the 6-11 kHz share per 100 ms block (crash / ride wash at its loudest);
+// hat = 90th percentile over 400 ms blocks of the loudest 5 ms of 7.5-13 kHz re the block's mean 5 ms energy.
+// Approved masters (33): crash -25.5 .. -15.6, hat -24 .. -7.6 (prescribe.CRASH_CAP / HAT_CAP).
+export function hfPeaks(L, R, fs) {
+  const mk = (lo, hi) => { const f = []; for (let i = 0; i < 2; i++) f.push(new Biquad(1).set('highpass', fs, lo, 0.707), new Biquad(1).set('lowpass', fs, hi, 0.707)); return f; };
+  const cf = mk(6000, 11000), hf = mk(7500, 13000);
+  const C = Math.round(0.005 * fs), K = 80, G = C * K, nb = Math.floor(L.length / G), S = 4, B = Math.floor(G / S);
+  if (!nb) return null;
+  const tb = [], cs = [], ht = [], hp = [];
+  for (let b = 0; b < nb; b++) {
+    let tt = 0, mx = 0, ce = 0, cte = 0, he = 0;
+    for (let c = 0; c < K; c++) {
+      he = 0;
+      for (let i = b * G + c * C, z = i + C; i < z; i++) {
+        const m = 0.5 * (L[i] + R[i]);
+        let y = m; for (const f of cf) y = f.tick(y, 0);
+        let h = m; for (const f of hf) h = f.tick(h, 0);
+        const m2 = m * m; tt += m2; cte += m2; ce += y * y; he += h * h;
+        if ((i - b * G + 1) % B === 0) { if (cte > 0) cs.push([cte, db(ce / cte)]); cte = 0; ce = 0; }
+      }
+      if (he > mx) mx = he;
+    }
+    if (tt > 0) { ht.push(tt); hp.push(db(mx / (tt / K))); }
+  }
+  const tc = pct(cs.map((v) => v[0]), 70), th = pct(ht, 70);
+  return { crash: pct(cs.filter((v) => v[0] >= tc).map((v) => v[1]), 95), hat: pct(hp.filter((_, i) => ht[i] >= th), 90) };
+}
+
 // ---------------------------------------------------------------- calibration
 // Envelope (dB, every 8 samples) of a dynamic bell's detector on the mono mid,
 // exactly as DynBand computes it, plus the 100 ms band loudness for "loud" frames.

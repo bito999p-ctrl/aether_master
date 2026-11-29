@@ -67,10 +67,10 @@ export function prescribe(d) {
     const hz = Math.round(Math.sqrt(b.lo * b.hi)), depth = +Math.min(BROAD_CAP, overDb(b) - BROAD_MARGIN).toFixed(1);
     return { id: `band${hz}`, label: tr(`出すぎ ${b.lo}–${b.hi} Hz`, `Excess ${b.lo}–${b.hi} Hz`), hz, q: b.lo < 60 ? 1.0 : 1.4, depth, ratio: 1.5, att: 10, rel: 150, on: true };
   });
-  if (!ex) why('mudDb', tr('帯域バランスを測れなかった → 決め打ちの低中域カットはしない', 'Band balance could not be measured → no preset low-mid cut'));
-  else if (broadBells.length) why('band', tr(`一般的な楽曲の範囲（中央値 +${BROAD_MARGIN} dB）を超えて出ている帯域だけ、大きい瞬間に超えた分を削る: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}（ブーストはしない）`,
-    `Only bands above the typical range (median +${BROAD_MARGIN} dB) are cut, by the excess, at loud moments: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')} (no boosts)`));
-  else why('band', tr('20 Hz〜4 kHz に一般的な楽曲の範囲を超えて出ている帯域はない → 決め打ちのこもりカット（280 Hz -1 dB）はしない', 'Nothing in 20 Hz–4 kHz sticks out beyond the typical range → no preset mud cut (280 Hz -1 dB)'));
+  if (!ex) why('mudDb', tr('帯域バランスを測れなかった → 帯域カットなし', 'Band balance could not be measured → no band cuts'));
+  else if (broadBells.length) why('band', tr(`一般的な楽曲の範囲（中央値 +${BROAD_MARGIN} dB）を超えて出ている帯域だけ、大きい瞬間に超えた分を削る: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}`,
+    `Only bands above the typical range (median +${BROAD_MARGIN} dB) are cut, by the excess, at loud moments: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}`));
+  else why('band', tr('20 Hz〜4 kHz に一般的な楽曲の範囲を超えて出ている帯域はない → 帯域カットなし', 'Nothing in 20 Hz–4 kHz sticks out beyond the typical range → no band cuts'));
   // section-only low-band cuts: a low band that rises > SEC_RISE dB over the song's own median for >= SEC_MIN s
   // (2 of 3 windows) is cut there by (rise - SEC_RISE), at most SEC_CAP, never below the majors' minimum share.
   // Automated on the timeline with SEC_FADE s crossfades (playback and export).
@@ -126,7 +126,7 @@ export function prescribe(d) {
   p.bassDb = is808 || dense || !thin ? 0 : 1.0;
   why('bassDb', is808 ? tr('808 の低域はそのまま', '808 low end left as is') : dense ? tr('すでに密な音源 → 低域シェルフはそのまま', 'Already dense source → low shelf left as is')
     : thin ? tr(`低域が一般的な楽曲より明らかに少ない（20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB、60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB）→ 90 Hz 以下をシェルフで +1 dB`, `Lows clearly under typical masters (20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB, 60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB) → +1 dB shelf below 90 Hz`)
-    : tr('低域は一般的な楽曲の範囲内 → 低域シェルフは足さない（決め打ちの +1 dB はやめた）', 'Lows within the typical range → no low shelf (the preset +1 dB is gone)'));
+    : tr('低域は一般的な楽曲の範囲内 → 低域シェルフなし', 'Lows within the typical range → no low shelf'));
 
   // dynamic bells (loud-moment only)
   const dyn = [];
@@ -138,10 +138,8 @@ export function prescribe(d) {
     //   chose 4; eased to 3 with AIR_LIFT in .11, A/B 2026-09-29: .10 read darker than typical masters);
     // - hat (added by tameAir, after the master measurement): each hit that jumps 1 dB over the
     //   10 kHz band's average gets up to 6 dB for ~40 ms, quiet hats included.
-    const depth = brightSource ? CRASH_DB / 2 : CRASH_DB;
-    dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth, ratio: 1.5, att: 5, rel: 200, on: true });
-    why('high', tr(`クラッシュが鳴っている間だけ 8 kHz 付近を ${depth} dB 抑える（普段の空気感はそのまま）`,
-      `${depth} dB around 8 kHz only while a crash rings (the air is untouched otherwise)`));
+    // depth set by tameAir from the master's crash peaks (CRASH_CAP); starts off so the measurement sees the song as is
+    dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 200, on: false });
   } else why('high', tr('バラード → シンバル・ハイハット抑えなし', 'Ballad → no cymbal / hi-hat control'));
   // fixed narrow peaks 2-5 kHz (Suno's ~2.1/2.2/2.35/2.5 and 3.5-3.7 kHz): cut the excess over
   // +2.5 dB, narrow and on loud moments only. A 2x-excess rule (max 6) matched the loud-frame LTAS
@@ -179,9 +177,9 @@ export function prescribe(d) {
   }
   // Suno fizz: metallic hash centred around 9-10 kHz (cymbals / vocal air). Narrow and loud-only,
   // so the top keeps its sheen the rest of the time; deepened by the master measurement (tameAir).
-  const fizzDepth = ballad ? 0 : brightSource ? 2.0 : 1.0;
-  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: fizzDepth, ratio: 3, att: 2, rel: 80, on: fizzDepth > 0 });
-  why('fizz', fizzDepth ? tr(`Suno 特有のシャリシャリ（9〜10 kHz）を大きい瞬間だけ ${fizzDepth} dB 抑える`, `Suno's fizz (9–10 kHz) reduced by ${fizzDepth} dB at loud moments only`) : tr('バラード → シャリシャリ処理なし', 'Ballad → no fizz control'));
+  // depth set by tameAir from the master's 9-10 kHz share / spikes (was a fixed 1 dB, 2 dB on bright sources)
+  if (!ballad) dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 2, rel: 80, on: false });
+  else why('fizz', tr('バラード → シャリシャリ処理なし', 'Ballad → no fizz control'));
   const sibDepth = ballad || brightSource ? 0 : 1.5;
   dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
   why('deess', sibDepth ? tr('歯擦音（6〜8 kHz）を速いアタックで軽く抑える', 'Light, fast-attack control of sibilance (6–8 kHz)') : tr('明るい／暗い音源なので歯擦音処理はオフ（艶を守る）', 'Bright/dark source, so sibilance control is off (keeps the sheen)'));
@@ -272,22 +270,42 @@ export const AIR_CAP = -26.6;
 export const SPIKE_CAP = 11.1;
 // 9.5k fizz and 11.3k grit stay two bells: one bell between them (10-10.3 kHz) or at 11.3 kHz only
 // left YK's hats +0.6 dB and E1's crashes +1 dB louder, and let the 11 kHz surge back.
+// Cymbal / hi-hat peaks (2026-11-29, "cut only what sticks out", like the broad band cuts): measured on the master
+// with the crash, fizz and hat bells off (Session.airExcess, analyze.hfPeaks) against the user's approved masters
+// (33 masters: crash p95 -25.5 .. -15.6 dB, hat p90 -24 .. -7.6 dB; the caps sit at about their 90th percentile).
+// Share-only measures were rejected: sparse / dark songs (指跡, 白夜) read 8 dB under typical shares yet their
+// crashes stick out, and surge ratios read high on every sparse song. A small floor stays on Suno's fizz and crash.
+export const CRASH_CAP = -19, HAT_CAP = -12;
+const CRASH_MAX = 3, HAT_MAX = 6, HF_FLOOR = 0.5;
 export function tameAir(auto, x) {
   const dec = auto.decisions || {};
   const e = Math.min(3, x.shareDb), k = x.spikeDb, tx = x.topDb || 0;
+  const cx = x.crashDb ?? -99, hx = x.hatDb ?? -99;
   const share = e > 0.5, spike = k > 0.3, air = (share || spike) && !dec.ballad && !dec.veryDark;
   const top = tx > 0 && !dec.ballad;
-  const out = { ...auto, decisions: { ...dec, airExcessDb: +e.toFixed(1), airSpikeDb: +k.toFixed(1), topSurgeDb: +(TOP_CAP + tx).toFixed(1) } };
-  const high = auto.params.dyn.some((y) => y.id === 'high' && y.on);
-  if (!air && !top && !high) return out;
+  const out = { ...auto, decisions: { ...dec, airExcessDb: +e.toFixed(1), airSpikeDb: +k.toFixed(1), topSurgeDb: +(TOP_CAP + tx).toFixed(1),
+    crashPeakDb: +(CRASH_CAP + cx).toFixed(1), hatPeakDb: +(HAT_CAP + hx).toFixed(1) } };
+  if (dec.ballad) return out;
   const p = structuredClone(auto.params), reasons = [...auto.reasons];
-  if (air) {
-    const fz = p.dyn.find((y) => y.id === 'fizz');
-    if (fz) { fz.depth = +Math.min(3, spike ? 3 : fz.depth + e).toFixed(1); fz.on = true; }
-    if (share) p.highShelfDb = +Math.max(-8, p.highShelfDb - 0.3 * e).toFixed(1);
+  const fz = p.dyn.find((y) => y.id === 'fizz');
+  if (fz) {
+    fz.depth = +Math.max(HF_FLOOR, air ? Math.min(3, spike ? 3 : e) : 0).toFixed(1); fz.on = true;
+    if (air && share) p.highShelfDb = +Math.max(-8, p.highShelfDb - 0.3 * e).toFixed(1);
     const why = [share && tr(`9〜10 kHz の量が一般的な楽曲の上限より ${e.toFixed(1)} dB 多い`, `9–10 kHz level ${e.toFixed(1)} dB above the upper end of typical masters`),
       spike && tr(`9〜10 kHz の瞬間的な突き出しが一般的な楽曲の上限より ${k.toFixed(1)} dB 強い`, `9–10 kHz spikes ${k.toFixed(1)} dB above the upper end of typical masters`)].filter(Boolean).join(tr('／', ' / '));
-    reasons.push({ key: 'air', text: why + tr(` → シャリシャリ抑えを ${fz ? fz.depth : 0} dB${share ? `、4.3 kHz 以上を ${p.highShelfDb} dB` : ''} に（大きい瞬間だけ）`, ` → fizz control ${fz ? fz.depth : 0} dB${share ? `, ${p.highShelfDb} dB above 4.3 kHz` : ''} (loud moments only)`) });
+    reasons.push({ key: 'fizz', text: air
+      ? why + tr(` → シャリシャリ抑えを ${fz.depth} dB${share ? `、4.3 kHz 以上を ${p.highShelfDb} dB` : ''} に（大きい瞬間だけ）`, ` → fizz control ${fz.depth} dB${share ? `, ${p.highShelfDb} dB above 4.3 kHz` : ''} (loud moments only)`)
+      : tr(`9〜10 kHz の量も突き出しも一般的な楽曲の範囲内 → シャリシャリ抑えは最小の ${fz.depth} dB だけ（大きい瞬間だけ）`, `9–10 kHz level and spikes within the typical range → fizz control only ${fz.depth} dB (loud moments only)`) });
+  }
+  const hi = p.dyn.find((y) => y.id === 'high');
+  if (hi) {
+    hi.depth = +Math.min(CRASH_MAX, Math.max(HF_FLOOR, cx)).toFixed(1); hi.on = true;
+    const pk = (CRASH_CAP + cx).toFixed(1);
+    reasons.push({ key: 'high', text: cx > 0
+      ? tr(`大きい所のシンバルのピーク（6〜11 kHz、${pk} dB）が承認済みマスターの目安（${CRASH_CAP} dB）を ${cx.toFixed(1)} dB 超える → 鳴っている間だけ 8 kHz 付近を ${hi.depth} dB 抑える`,
+        `Cymbal peaks on the loud parts (6–11 kHz, ${pk} dB) ${cx.toFixed(1)} dB over the approved masters' range (${CRASH_CAP} dB) → ${hi.depth} dB around 8 kHz while they ring`)
+      : tr(`シンバルのピーク（${pk} dB）は承認済みマスターの範囲内（目安 ${CRASH_CAP} dB）→ シンバル抑えは最小の ${hi.depth} dB だけ`,
+        `Cymbal peaks (${pk} dB) within the approved masters' range (${CRASH_CAP} dB) → cymbal control only ${hi.depth} dB`) });
   }
   if (top) {
     const depth = +Math.min(4, Math.max(1.5, 6 * tx)).toFixed(1), surge = (TOP_CAP + tx).toFixed(1);
@@ -295,14 +313,15 @@ export function tameAir(auto, x) {
     reasons.push({ key: 'top', text: tr(`大きい所で 10.5〜12.5 kHz が波打つように突き出る（${surge} dB、目安 ${TOP_CAP} dB 以下）→ 11 kHz 付近を大きい瞬間だけ ${depth} dB 抑える（高域全体は削らないのでこもらない）`,
       `10.5–12.5 kHz surges on the loud parts (${surge} dB, typical ≤ ${TOP_CAP} dB) → ${depth} dB around 11 kHz at loud moments only (the rest of the top is kept, so it doesn't dull)`) });
   }
-  // hi-hat band added only now (the caps above were set on masters without it), and last:
-  // after the 11k bell it catches what is left (YK stab 7.75 vs 7.90 before it)
-  if (high) {
+  // hi-hat band last: after the 11k bell it catches what is left; per-hit cap = how far the hats stick out
+  const hpk = (HAT_CAP + hx).toFixed(1);
+  if (hx > 0) {
+    const cap = +Math.min(HAT_MAX, Math.max(1, hx)).toFixed(1);
     p.dyn.push({ id: 'hat', label: tr('ハイハット抑え (10k)', 'Hi-hat control (10k)'), hz: 10000, q: 0.8, depth: 0, ratio: 1.5, att: 5, rel: 200,
-      fast: 6, sens: 1, fratio: 4, frel: 40, cap: 6, on: true });
-    reasons.push({ key: 'hat', text: tr('ハイハットの一打ごとの突き出しを 10 kHz 付近で最大 6 dB・約 40 ms 抑える（小さいハイハットも対象、普段の空気感はそのまま）',
-      'Each hi-hat stab gets up to 6 dB for about 40 ms around 10 kHz (quiet hats included; the air is untouched otherwise)') });
-  }
+      fast: 6, sens: 1, fratio: 4, frel: 40, cap, on: true });
+    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が承認済みマスターの目安（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに 10 kHz 付近を最大 ${cap} dB・約 40 ms 抑える`,
+      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the approved masters' range (${HAT_CAP} dB) → up to ${cap} dB for about 40 ms per hit around 10 kHz`) });
+  } else reasons.push({ key: 'hat', text: tr(`ハイハットの一打（${hpk} dB）は承認済みマスターの範囲内（目安 ${HAT_CAP} dB）→ ハイハット抑えなし`, `Hi-hat hits (${hpk} dB) within the approved masters' range (${HAT_CAP} dB) → no hi-hat control`) });
   return { ...out, params: p, reasons };
 }
 
@@ -365,7 +384,7 @@ export function tameKick(auto, x) {
 }
 
 const HF_TARGET = -16.9;
-const AIR_LIFT = 0.75, CRASH_DB = 3;
+const AIR_LIFT = 0.75;
 const HF_OFFSET = -1.25; // renders land ~1.25 dB darker than the static prediction (fit on 5 v2 renders)
 
 // Change (dB) in the >cut (default 5 kHz) share of a loud-frame spectrum when the high shelf (Q 0.45) is set
