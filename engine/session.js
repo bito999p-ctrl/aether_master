@@ -2,7 +2,7 @@
 // High-level engine API shared by the browser worker and the Node harness.
 import { resample } from './resample.js';
 import { renderOffline, renderLimiter, boostAt } from './chain.js';
-import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, abruptEnd } from './analyze.js';
+import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
 import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
@@ -21,6 +21,7 @@ export class Session {
   analyze(onProgress) {
     this.diag = diagnose(this.L, this.R, this.fs, onProgress);
     this.diag.kickCrestDb = kickCrest(this.M, this.fs);
+    this.diag.microCrestDb = microCrest(this.M, this.fs);
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
     return this.diag;
   }

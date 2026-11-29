@@ -152,6 +152,19 @@ export function diagnose(L, R, fs, onProgress = () => {}) {
   out.lowHighRatioDb = db(band(avgM, 20, 250) / band(avgM, 4000, 16000));
   out.lowSideDb = db(band(avgS, 30, 150) / band(avgM, 30, 150)); // side energy in the lows
   out.highSideDb = db(band(avgS, 4500, 14000) / band(avgM, 4500, 14000));
+  out.midSideDb = db(band(avgS, 500, 2000) / band(avgM, 500, 2000));
+  out.presSideDb = db(band(avgS, 2000, 4500) / band(avgM, 2000, 4500));
+  // mono safety: 5th percentile of the L/R correlation over 400 ms windows (silence skipped)
+  {
+    const W = Math.round(0.4 * fs), cs = [];
+    for (let s = 0; s + W <= N; s += W) {
+      let a = 0, b = 0, c = 0;
+      for (let i = s; i < s + W; i++) { a += L[i] * L[i]; b += R[i] * R[i]; c += L[i] * R[i]; }
+      if (a + b > 1e-4 * W) cs.push(c / Math.sqrt(a * b + 1e-30));
+    }
+    cs.sort((x, y) => x - y);
+    out.corrP5 = cs.length ? cs[Math.floor(cs.length * 0.05)] : 1;
+  }
 
   // low-end body peak (kick / bass core)
   let best = 0, bestHz = 60;
@@ -594,6 +607,24 @@ export function kickCrest(M, fs) {
   const thr = pct(e, 50), c = [];
   for (let b = 0; b < nb; b++) if (e[b] >= thr && e[b] > 0) c.push(20 * Math.log10(pk[b] / Math.sqrt(e[b] / B)));
   return c.length ? +pct(c, 50).toFixed(2) : null;
+}
+
+// Micro-crest: median peak/RMS (dB) of 50 ms mid windows inside the loud parts (400 ms blocks within 6 dB
+// of the p95 block). How spiky the waveform is at the scale tape saturation acts on; level-independent.
+// Reference masters (34): p10 8.73 / p50 9.24 / p90 9.78 dB.
+export function microCrest(M, fs) {
+  const W = Math.round(0.4 * fs), nw = Math.floor(M.length / W);
+  if (nw < 4) return null;
+  const wr = new Float64Array(nw);
+  for (let i = 0; i < nw * W; i++) wr[(i / W) | 0] += M[i] * M[i];
+  const thr = pct(wr, 95) / 4, C = Math.round(0.05 * fs), cr = [];
+  for (let s = 0; s + C <= nw * W; s += C) {
+    if (wr[(s / W) | 0] < thr) continue;
+    let pk = 0, e = 0;
+    for (let i = s; i < s + C; i++) { const a = Math.abs(M[i]); if (a > pk) pk = a; e += M[i] * M[i]; }
+    if (e > 0) cr.push(20 * Math.log10(pk / Math.sqrt(e / C)));
+  }
+  return cr.length ? +pct(cr, 50).toFixed(2) : null;
 }
 
 // Abrupt ending (Suno cut-offs): the last 0.1 s is still within 12 dB of the song's average level

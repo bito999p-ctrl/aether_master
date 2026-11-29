@@ -52,13 +52,14 @@ async function loadFile(file) {
   node.port.postMessage({ type: 'load', L: L.slice(), R: R.slice() });
   worker.postMessage({ type: 'load', L: L.slice(), R: R.slice(), fs: FS, prefs: store.get('am5.prefs', {}) });
   status(tr('解析中…', 'Analysing…'));
+  busy(tr('解析中…', 'Analysing…'));
 }
 
 // ------------------------------------------------------------------ worker
 let solveBusy = false, solveQueued = false, solveTimer = 0, exportFormat = '';
 function onWorker(m) {
-  if (m.type === 'progress') { progress(m.f); return status(`${m.stage} ${Math.round(m.f * 100)}%`); }
-  if (m.type === 'error') { console.error(m.message); status(tr('エラー: ', 'Error: ') + m.message.split('\n')[0]); solveBusy = false; return; }
+  if (m.type === 'progress') { progress(m.f); busy(m.stage === tr('ラウドネス', 'Loudness') ? tr('ラウドネスを合わせています…', 'Matching loudness…') : `${m.stage}${tr('中…', '…')}`, m.f); return status(`${m.stage} ${Math.round(m.f * 100)}%`); }
+  if (m.type === 'error') { console.error(m.message); status(tr('エラー: ', 'Error: ') + m.message.split('\n')[0]); solveBusy = false; busy(null); return; }
   if (m.type === 'analyzed') {
     diag = m.diag; lastAuto = m.auto; rawAuto = m.auto.params; start = { ...m.params, off: {} }; cur = structuredClone(start); solvedAt = targetKey();
     spiceLv = {}; spiceStack = {}; genre = null; history = []; $('undo').disabled = true;
@@ -68,17 +69,20 @@ function onWorker(m) {
     for (const id of ['main', 'transport', 'viz', 'expGroup', 'presetWrap']) $(id).classList.remove('hidden');
     $('drop').classList.add('hidden');
     setReady(true);
+    busy(null);
     status(`${fileName} — ${tr('準備完了', 'ready')}`);
   } else if (m.type === 'solved') {
     solveBusy = false;
     cur.driveDb = m.params.driveDb;
+    sendBypass(); // target may have changed: keep the matched A/B level in step
     spec.setLtas(m.ltas);
     cur.punchMakeupDb = m.params.punchMakeupDb;
     for (const d of cur.dyn) { const s = m.params.dyn.find((x) => x.id === d.id); if (s) d.thr = s.thr; }
     pushParams();
-    if (solveQueued) { solveQueued = false; sendSolve(); } else $('solving').textContent = '';
+    if (solveQueued) { solveQueued = false; sendSolve(); } else { $('solving').textContent = ''; busy(null); }
   } else if (m.type === 'rendered') {
     $('qc').textContent = `${tr('書き出し', 'Exported')}: ${m.fs / 1000} kHz / ${m.qc.lufs} LUFS / ${m.qc.truePeakDb} dBTP`;
+    busy(null);
     saveExport(m.L, m.R, exportFormat, m.fs);
     status(`${fileName} — ${tr('書き出し完了', 'export done')}`);
   }
@@ -86,6 +90,7 @@ function onWorker(m) {
 function requestSolve() {
   clearTimeout(solveTimer);
   $('solving').textContent = tr('調整中…', 'Adjusting…');
+  busy(tr('調整中…', 'Adjusting…'));
   solveTimer = setTimeout(() => (solveBusy ? (solveQueued = true) : sendSolve()), 300);
 }
 // the loudness target itself always re-solves the limiter drive; the lock only decides
@@ -97,6 +102,7 @@ function sendSolve() {
   const lock = $('lock').checked || targetKey() !== solvedAt;
   solvedAt = targetKey();
   $('solving').textContent = lock ? tr('ラウドネス合わせ中…', 'Matching loudness…') : tr('調整中…', 'Adjusting…');
+  busy($('solving').textContent);
   worker.postMessage({ type: 'solve', params: cur, lockLoudness: lock });
 }
 function pushParams() {
@@ -120,9 +126,12 @@ function setPlaying(on) {
   node.port.postMessage({ type: on ? 'play' : 'pause' });
   $('play').classList.toggle('on', on);
 }
+// A/B: the untouched source. With the loudness lock on it plays at the master's target loudness
+// (source integrated LUFS -> target), so only the tone differs; with the lock off, at its original level.
+const abMatched = () => !!($('lock').checked && diag && cur);
 function sendBypass() {
-  // plain bypass: the untouched source at its original level
-  node.port.postMessage({ type: 'bypass', on: bypass, gainDb: 0 });
+  const gainDb = abMatched() ? cur.targetLufs - diag.lufs : 0;
+  node.port.postMessage({ type: 'bypass', on: bypass, gainDb });
 }
 function toggleAB() {
   bypass = !bypass;
@@ -149,7 +158,7 @@ function onMeter(m) {
   $('bP').style.width = pct(m.peakDb + 30, 30);
   $('mG').textContent = gr(m.glue); $('bG').style.width = pct(Math.abs(m.glue), 8);
   $('mL').textContent = gr(m.limiter); $('bL').style.width = pct(Math.abs(m.limiter), 8);
-  $('mTarget').textContent = bypass ? tr('原音を再生中', 'Playing original') : `${tr('目標', 'Target')} ${cur.targetLufs.toFixed(1)} LUFS`;
+  $('mTarget').textContent = bypass ? (abMatched() ? tr('原音（音量をそろえて再生中）', 'Original (loudness-matched)') : tr('原音を再生中', 'Playing original')) : `${tr('目標', 'Target')} ${cur.targetLufs.toFixed(1)} LUFS`;
   (cur?.dyn || []).forEach((d, i) => {
     const el = rows['dyn:' + d.id]?.gr; if (!el) return;
     el.firstChild.style.width = pct(m.dyn[i], 6); el.title = m.dyn[i] > 0.05 ? `${tr('今', 'Now')} -${m.dyn[i].toFixed(1)} dB` : '';
@@ -161,6 +170,15 @@ function onMeter(m) {
 }
 
 // ------------------------------------------------------------------ UI
+// processing toast (bottom-left): text while busy, null hides it; f = 0..1 adds a percentage
+function busy(t, f) {
+  const el = $('busy');
+  if (t == null) { el.classList.remove('on'); return; }
+  el.querySelector('.bt').textContent = t;
+  el.querySelector('.bp').textContent = f == null ? '' : `${Math.round(f * 100)}%`;
+  el.querySelector('.bar').style.width = f == null ? '0' : `${Math.round(f * 100)}%`;
+  el.classList.add('on');
+}
 function status(t) { $('status').textContent = t; $('status').parentElement.title = t; if (!/%$/.test(t)) progress(null); }
 function progress(f) { $('prog').style.width = f == null ? '0' : `${Math.round(f * 100)}%`; }
 
@@ -519,6 +537,7 @@ function exportAs(format) {
   exportFormat = format;
   if ($('learn').checked) store.set('am5.prefs', learnPrefs(store.get('am5.prefs', {}), rawAuto, cur));
   status(tr('書き出し中…', 'Exporting…'));
+  busy(tr('書き出し中…', 'Exporting…'));
   worker.postMessage({ type: 'render', params: cur, format, fs: +$('expRate').value });
 }
 $('expRate').value = store.get('am5.expRate', 44100);
@@ -599,7 +618,7 @@ $('play').onclick = () => setPlaying(!playing);
 $('ab').onclick = toggleAB;
 $('pos').oninput = () => { seeking = true; $('pos').style.setProperty('--p', $('pos').value * 100 + '%'); $('time').textContent = `${fmtT($('pos').value * duration)} / ${fmtT(duration)}`; };
 $('pos').onchange = () => { seeking = false; node.port.postMessage({ type: 'seek', pos: $('pos').value * duration }); };
-$('lock').onchange = requestSolve;
+$('lock').onchange = () => { requestSolve(); sendBypass(); };
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   if (!cur) return;
@@ -625,7 +644,7 @@ function translateStatic() {
     '学習をリセット': 'Reset learning', '書き出し': 'Export', 'サンプルレート': 'Sample rate', '形式': 'Format',
     'CD・配信向け（ディザあり）': 'For CD / streaming (dithered)', '高音質で保存': 'High-resolution master', '320kbps・共有用': '320 kbps · for sharing',
     '再生／停止（Space）': 'Play / stop (Space)', '再生／停止': 'Play / stop', '加工前の音と比べる（B キー）': 'Compare with the original (B key)',
-    'マスター': 'Master', '原音': 'Original', '再生位置': 'Position', 'スライダーを動かしても音量を目標 LUFS に保つ': 'Keep the loudness at the target LUFS while you move sliders',
+    'マスター': 'Master', '原音': 'Original', '再生位置': 'Position', 'スライダーを動かしても音量を目標 LUFS に保つ。A/B の原音も同じラウドネスにそろえて鳴らす': 'Keep the loudness at the target LUFS while you move sliders; A/B plays the original at the same loudness',
     'ラウドネス固定': 'Loudness lock', 'LUFS固定': 'LUFS lock', '周波数スペクトル（カーソルで周波数を表示）': 'Spectrum (hover to read the frequency)',
     '曲をドロップして開始': 'Drop a song to start', '自動で解析して、この曲に合ったマスタリングを設定します': 'It analyses the song and sets up a mastering that suits it',
     'ファイルを選ぶ': 'Choose a file', 'WAV / MP3 / FLAC など · 処理はすべてブラウザ内で行われます': 'WAV / MP3 / FLAC etc. · everything runs in your browser',

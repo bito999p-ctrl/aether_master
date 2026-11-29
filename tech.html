@@ -99,13 +99,13 @@
 <h3>ハイハット抑え</h3>
 <p>10 kHz・Q 0.8（おおよそ 7〜14 kHz）の幅広いダイナミックベル。検出は音量ではなく「瞬間的な飛び出し」です。速いエンベロープ（0.2 ms / 5 ms）が、その帯域の平均（15 ms / 120 ms）より 1 dB 以上跳ねた分の 3/4 を、最大 6 dB、リリース 40 ms で下げます。ハイハットの一打ごとに効き、静かな場面のハイハットも対象です。シンバルの伸びや高域全体の量はほとんど変わりません。ほかのバンドと同じダイナミック EQ の 1 バンド（音量での深さは 0、飛び出し検出だけ）で、CUSTOM の「ハイハット抑え (10k)」で最大量を変えられます。クラッシュ（8 kHz）と 1 つのバンドにまとめると 10 kHz 付近のハイハットを拾いきれないため、別のバンドにしています。</p>
 <h3>パンチ</h3>
-<p>150 Hz の相補分割（low = LP2(x)、high = x − low なので合計は常に入力と一致）。低域側だけで速い／遅いエンベロープの差からアタックと余韻を整形するので、スネアやシンバルは硬くなりません。整形による低域の音量変化は、オフラインで測ったメイクアップで打ち消します。</p>
+<p>150 Hz の相補分割（low = LP2(x)、high = x − low なので合計は常に入力と一致）。低域側だけで速い／遅いエンベロープの差からアタックと余韻を整形するので、スネアやシンバルは硬くなりません。整形による低域の音量変化は、オフラインで測ったメイクアップで打ち消します。自動設定では、元の音源のキック帯域のピーク／RMS が基準の範囲（<span class="m">8.21〜12.17 dB</span>）を下回るときだけ、不足分に応じてアタックを足し（上限 4、808 は 3、密な音源・ドラムが少ない曲・バラードは 1.5）、余韻を −0.375 倍・低域レベルを 0.25 倍で連動させます。範囲内なら 0 です。</p>
 <h3>グルーコンプ</h3>
-<p>フィードフォワード、ステレオ連動。サイドチェーンは 100 Hz でハイパス。RMS（本体）とピークの二重検出、ソフトニー 6 dB、プログラム依存リリース。自動設定では「大きい所（音量上位 15%）で平均何 dB 抑えるか」を曲ごとに決め、スレッショルドはその量になるよう曲ごとに自動で合わせます（標準 1.5 dB、セクション間の音量差が大きい曲は 2 dB、密な音源とバラードは 1 dB）。静かな所はほぼ素通しになります。レシオは 2:1（密な音源は 1.5:1）、アタック 30 ms、リリースは曲の BPM に同期します（16 分音符 / 8 分音符）。</p>
+<p>フィードフォワード、ステレオ連動。サイドチェーンは 100 Hz でハイパス。RMS（本体）とピークの二重検出、ソフトニー 6 dB、プログラム依存リリース。自動設定では「大きい所（音量上位 15%）で平均何 dB 抑えるか」を曲ごとに決め、スレッショルドはその量になるよう曲ごとに自動で合わせます。静かな所はほぼ素通しになります。自動設定のかかり量は、セクション間の音量差（p95−p5）が基準の範囲（<span class="m">2.39〜8.81 dB</span>）を超えた分だけ（0.5〜2.5 dB）。範囲内の曲にはかけません。レシオは 2:1（密な音源は 1.5:1）、アタック 30 ms、リリースは曲の BPM に同期します（16 分音符 / 8 分音符）。</p>
 <h3>カラー</h3>
-<p>2 倍オーバーサンプリングの非対称 tanh サチュレーション（偶数次＋奇数次の倍音）。小信号ゲインを 1 に正規化してあるので、ドライブを上げても音量ではなく音色だけが変わります。</p>
+<p>2 倍オーバーサンプリングの非対称 tanh サチュレーション（偶数次＋奇数次の倍音）。小信号ゲインを 1 に正規化してあるので、ドライブを上げても音量ではなく音色だけが変わります。自動設定では、大きい場面の波形の尖り（50 ms のピーク／RMS の中央値）が基準の範囲（<span class="m">8.73〜9.78 dB</span>）の上限を超えた分だけドライブを入れます（1 あたり約 0.03 dB しか丸まらないので上限 3）。範囲内なら 0 です。</p>
 <h3>空間</h3>
-<p>8 ラインのフィードバックディレイネットワーク（アダマール行列、ループ内ダンピング、プリディレイ最大 250 ms）。ウェット信号を数 % だけ加えます。自動設定のプリディレイは 16 分音符の長さです。リバーブへの入力は 500 Hz 以下をカットします（低域・低中域がにごらないように）。</p>
+<p>8 ラインのフィードバックディレイネットワーク（アダマール行列、ループ内ダンピング、プリディレイ最大 250 ms）。ウェット信号を数 % だけ加えます。自動設定ではかけません（薄い空間を足しても測れる違いがほとんど出ず、原音の響きが足りないと示す測定がないため）。つまみで足すときのプリディレイは 16 分音符の長さです。リバーブへの入力は 500 Hz 以下をカットします（低域・低中域がにごらないように）。</p>
 <h3>終わりの余韻</h3>
 <p>書き出し時だけ働きます。曲の最後 0.45 秒を同じ空間（500 Hz ハイパス）に通した残響だけを、曲の最後より 10 dB 小さく始めて指定秒数（0〜3 秒）かけて消します。曲の本体は 1 サンプルも変えません。最後の 0.1 秒が曲全体より 12 dB 以内の大きさで切れている曲（Suno の急な終わり）には、自動で 1.5 秒を設定します。</p>
 <h3>ステレオ</h3>
@@ -134,8 +134,8 @@
 <div class="tw"><table>
   <tr><th>判定</th><th>条件</th><th>主な変化</th></tr>
   <tr><td>808</td><td>ベース p10 &lt; 45 Hz かつ p50 &lt; 50 Hz</td><td>-10.0 LUFS、HPF 25 Hz、低域シェルフなし</td></tr>
-  <tr><td>バラード</td><td>クレスト ≥ 15 dB かつセクション差 ≥ 6 dB</td><td>-13 LUFS、半分のテンポでリリース、共振カットは浅め、8k・シャリシャリ・ハイハット抑えなし</td></tr>
-  <tr><td>密な音源</td><td>クレスト &lt; 12.5 dB</td><td>キック・倍音・空間・低域の足し算を控えめに</td></tr>
+  <tr><td>バラード</td><td>クレスト ≥ 15 dB かつセクション差 ≥ 6 dB</td><td>-13 LUFS、半分のテンポでリリース、共振カットは浅め。シンバル・ハイハットは基準を超えたときだけ（最低量なし）、9〜10 kHz は突き出しだけを見る</td></tr>
+  <tr><td>密な音源</td><td>クレスト &lt; 12.5 dB</td><td>パンチの上限 1.5、グルーのレシオ 1.5:1</td></tr>
   <tr><td>ドラムが少ない</td><td>低域オンセット &lt; 0.6 / 秒</td><td>パンチ控えめ、低域ベルなし</td></tr>
   <tr><td>明るい音源</td><td>低域／高域比 &lt; 10 dB</td><td>8k は -1.5 dB のみ、歯擦音処理オフ</td></tr>
   <tr><td>とても暗い音源</td><td>低域／高域比 ≥ 15 dB</td><td>高域の持ち上げは最大 +1 dB</td></tr>
@@ -149,7 +149,7 @@
       <li><b>瞬間的な突き出し</b>（2 ms ごとの最大と中央値の差）：一般的な楽曲の上限 <span class="m">11.1 dB</span> を超えたら、シャリシャリ抑えを 3 dB にします。シェルフは触りません。</li>
     </ul>
     バラードととても暗い音源は対象外です。</li>
-  <li><b>10.5〜12.5 kHz</b>：同じマスターの大きい場面（100 ms ブロックの上位 15 %）で、この帯域の p95 と中央値の差を測ります。一般的な楽曲の目安 <span class="m">4.3 dB</span> を超えたら、11.3 kHz（Q 1.5）を大きい瞬間だけ超過分の 6 倍（1.5〜4 dB）抑えます。バラードは対象外です。</li>
+  <li><b>10.5〜12.5 kHz</b>：同じマスターの大きい場面（100 ms ブロックの上位 15 %）で、この帯域の p95 と中央値の差を測ります。一般的な楽曲の目安 <span class="m">4.3 dB</span> を超えたら、11.3 kHz（Q 1.5）を大きい瞬間だけ超過分の 6 倍（1.5〜4 dB）抑えます。バラードも同じ基準で見ます。</li>
   <li><b>ハイハット抑え</b>：バラード以外は常にオン（最大 6 dB）。上の 2 つの測定はハイハット抑えなしのマスターで行い、そのあとで、11 kHz のバンドより後ろに加えます。最後にもう一度ラウドネスを解きます。</li>
   <li><b>暗めの曲を暗くしすぎない</b>：バラードと とても暗い曲は高域を持ち上げませんが、大きい場面の 5 kHz 以上が元の音源より 3 dB 以上暗くなったときだけ、音源の 1.5 dB 下まで高域シェルフを戻します。</li>
   <li><b>キックの出すぎ防止</b>：マスターの低域（150 Hz 以下）のピーク／RMS（0.4 秒ブロックの大きい半分の中央値）が元の音源を 0.2 dB 超えたら、パンチを超過分の 2 倍だけ下げ、1 dB 超えたらタイトさも 0.5 戻します。そのあとラウドネスを解き直します。</li>
@@ -250,16 +250,16 @@
     </ul>
   </li>
   <li><b>Hi-hat tamer</b>: a wide dynamic bell at 10 kHz, Q 0.8 (about 7–14 kHz), keyed on jumps rather than level: when a fast envelope (0.2 / 5 ms) rises more than 1 dB over the band's own average (15 / 120 ms), 3/4 of the jump is taken off, at most 6 dB, released in 40 ms. It acts on every hit, quiet hats included; cymbal ring and the overall top end are barely touched. It is an ordinary dynamic EQ band (level depth 0, jump detector only), so CUSTOM shows it as "Hi-hat control (10k)" with its maximum as the slider. It stays separate from the 8 kHz crash band: one band for both missed the hats around 10 kHz.</li>
-  <li><b>Punch</b>: a complementary split at 150 Hz, with transient shaping on the low band only and a measured makeup.</li>
+  <li><b>Punch</b>: a complementary split at 150 Hz, with transient shaping on the low band only and a measured makeup. Auto: only when the source kick band peak/RMS is under the reference range (8.21–12.17 dB), by the shortfall (cap 4; 808 3; dense, sparse drums and ballads 1.5), with tails at −0.375× and low level at 0.25× of it. In range: 0.</li>
   <li><b>Glue</b>: a feed-forward, linked compressor.
     <ul>
       <li>The sidechain is high-passed at 100 Hz.</li>
       <li>Detection is dual (RMS and peak), with a 6 dB soft knee.</li>
-      <li>Auto settings pick an amount per song: the average gain reduction on the loud parts (top 15%), 1.5 dB by default, 2 dB for songs with large section-to-section level changes and 1 dB for dense masters and ballads. The threshold is calibrated per song to hit that amount, so quiet parts pass almost untouched.</li>
+      <li>Auto settings pick an amount per song: the average gain reduction on the loud parts (top 15%), set only by how far the section loudness spread (p95−p5) is over the reference range (2.39–8.81 dB), 0.5–2.5 dB. Songs in range get no glue. The threshold is calibrated per song to hit that amount, so quiet parts pass almost untouched.</li>
       <li>The ratio is 2:1 (1.5:1 for dense masters), the attack 30 ms, and the releases are synced to the BPM.</li>
     </ul>
   </li>
-  <li><b>Colour</b>: asymmetric tanh at 2× oversampling, normalised to unity small-signal gain.</li>
+  <li><b>Colour</b>: asymmetric tanh at 2× oversampling, normalised to unity small-signal gain. Auto: drive only for the part of the loud-part micro-crest (median 50 ms peak/RMS) over the reference range (8.73–9.78 dB); each unit rounds off only ~0.03 dB, so capped at 3. In range: 0.</li>
   <li><b>Space</b>: an 8-line FDN (Hadamard mixing, damped loop, pre-delay up to 250 ms), used at a few percent wet. Its input is high-passed at 500 Hz.</li>
   <li><b>End tail</b> (export only): the last 0.45 s goes through the same space; its wet tail starts 10 dB under the song's end and fades over 0–3 s. The song itself is untouched. Set to 1.5 s automatically when the last 0.1 s is within 12 dB of the song's RMS.</li>
   <li><b>Stereo</b>:
@@ -295,8 +295,8 @@
   <li><b>Special cases</b>:
     <ul>
       <li>808 → -10 LUFS, HPF 25 Hz;</li>
-      <li>ballad (crest ≥ 15 dB, section spread ≥ 6 dB) → -13 LUFS, half-tempo releases, no 8k / fizz / hi-hat control;</li>
-      <li>dense source (crest &lt; 12.5 dB) → lighter additive moves;</li>
+      <li>ballad (crest ≥ 15 dB, section spread ≥ 6 dB) → -13 LUFS, half-tempo releases, cymbal / hi-hat control only on measured excess (no floor), 9–10 kHz judged on spikes only;</li>
+      <li>dense source (crest &lt; 12.5 dB) → punch capped at 1.5, glue 1.5:1;</li><li>space: not added automatically (no measurement shows a shortfall; a light room barely changes anything measurable).</li>
       <li>bright source → lighter high control;</li>
       <li>very dark source → treble lift of +1 dB at most.</li>
     </ul>
@@ -309,10 +309,10 @@
       <li><b>Spikes</b> (loudest 2 ms chunk vs. the median): if they exceed the typical upper end of 11.1 dB, the 9.5 kHz bell is set to 3 dB and the shelf is left alone.</li>
     </ul>
   </li>
-  <li><b>10.5–12.5 kHz</b>: on the same master's loud parts (top 15 % of 100 ms blocks), the band's p95 over its median is measured. Above the typical 4.3 dB, 11.3 kHz (Q 1.5) is cut on loud moments by 6× the excess (1.5–4 dB). Not for ballads.</li>
+  <li><b>10.5–12.5 kHz</b>: on the same master's loud parts (top 15 % of 100 ms blocks), the band's p95 over its median is measured. Above the typical 4.3 dB, 11.3 kHz (Q 1.5) is cut on loud moments by 6× the excess (1.5–4 dB), ballads included.</li>
   <li><b>Dark songs</b>: ballads and very dark songs get no high lift, unless the loud parts' >5 kHz share ends up 3 dB or more under the source; then the shelf comes back to 1.5 dB under the source.</li>
   <li><b>Kick guard</b>: if the master's low band (below 150 Hz) peak/RMS (median of the louder half of 0.4 s blocks) is over the source's by more than 0.2 dB, the punch comes down by twice the excess (and the tightness by 0.5 above 1 dB). Then the loudness is solved again.</li>
-  <li><b>Hi-hat tamer</b>: on for every song except ballads (up to 6 dB). The two measurements above are made without it; it is added afterwards, after the 11 kHz bell, and the loudness is solved again.</li>
+  <li><b>Hi-hat tamer</b>: on when hits stick out over the reference (up to 6 dB, ballads included). The two measurements above are made without it; it is added afterwards, after the 11 kHz bell, and the loudness is solved again.</li>
   <li><b>8 kHz bell</b>: 3 dB (1.5 dB for bright sources), 200 ms release. The band's loudest 15 % is mostly crash cymbal ring, so it holds while the crash rings.</li>
   <li><b>Resonances</b>: persistent peaks ≥ +4 dB over their neighbourhood are cut narrowly (Q 8) on loud moments only, by the excess (prominence − 2.5 dB, 1–4 dB); peaks within 1/12 octave of each other share one cut. Deeper cuts took the gloss off the vocal, so only the excess is cut. Shallower for ballads (max 1.5 dB).</li>
 </ul>

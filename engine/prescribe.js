@@ -86,19 +86,21 @@ export function prescribe(d) {
     : tr(`${mmss(s.t0)}〜${mmss(s.t1)} に ${s.lo}–${s.hi} Hz が ${s.riseDb} dB 大きくなるが、削ると一般的な楽曲の下限（${s.minDb} dB、この区間 ${s.shareDb} dB）を下回るか変化が小さい → 削らない`, `${s.lo}–${s.hi} Hz grows ${s.riseDb} dB in ${mmss(s.t0)}–${mmss(s.t1)}, but a cut would go under the typical minimum (${s.minDb} dB; here ${s.shareDb} dB) or the change is small → kept`)).join(tr('／', ' / ')));
 
   // punch (kick-band transient) and tightness (stands in for kick-keyed bass ducking)
-  if (dense) {
-    p.punchDb = 1.5; p.tightDb = -0.5; p.lowGainDb = 0;
-    why('punchDb', tr(`すでに密な音源（クレスト ${d.crestDb.toFixed(1)} dB）→ キックの強調は控えめ（低域を膨らませない）`, `Already dense source (crest ${d.crestDb.toFixed(1)} dB) → light kick emphasis (no bloated lows)`));
-  } else if (sparseDrums || ballad) {
-    p.punchDb = 1.5; p.tightDb = 0; p.lowGainDb = 0;
-    why('punchDb', tr('ドラムがまばら／バラード → キックのアタックは控えめ、低域ダッキングなし', 'Sparse drums / ballad → light kick attack, no low ducking'));
-  } else if (is808) {
-    p.punchDb = 3; p.tightDb = -1.0; p.lowGainDb = 0.5;
-    why('punchDb', tr('808 → キックの輪郭は出しつつ、808 の胴鳴りを削らない程度に', '808 → define the kick without thinning the 808 body'));
-  } else {
-    p.punchDb = 4; p.tightDb = -1.5; p.lowGainDb = 1.0;
-    why('punchDb', tr('150 Hz 以下だけアタックを強調（スネア・シンバルは硬くしない）＋余韻を少し締めてキックを前に', 'Attack boosted below 150 Hz only (snare and cymbals stay soft) + slightly tighter tails to bring the kick forward'));
-  }
+  // Only when the kick is softer than the reference range (kick-band peak/RMS under its p10), by the shortfall.
+  // Measured on loudness-locked masters, punch adds only ~PUNCH_PER_UNIT dB of kick crest per dB, so a real
+  // shortfall usually reaches the cap. The old tiers stay as caps: 808 (keeps the 808 body), dense,
+  // sparse drums / ballads. In range: no punch, no tightening (tameKick still guards the master).
+  const kc = d.kickCrestDb, kShort = kc == null ? 0 : KICK_RANGE[0] - kc;
+  const pCap = is808 ? 3 : dense || sparseDrums || ballad ? 1.5 : 4;
+  p.punchDb = kShort > 0 ? +clamp(Math.round(kShort / PUNCH_PER_UNIT * 2) / 2, 0.5, pCap).toFixed(1) : 0;
+  p.tightDb = sparseDrums || ballad ? 0 : +(-0.375 * p.punchDb).toFixed(2);
+  p.lowGainDb = dense || sparseDrums || ballad ? 0 : +(0.25 * p.punchDb).toFixed(2);
+  const capWhy = is808 ? tr('808 の胴鳴りを残すため上限 3', '808: capped at 3 to keep the 808 body') : dense ? tr('密な音源なので上限 1.5', 'dense source: capped at 1.5')
+    : sparseDrums || ballad ? tr('ドラムがまばら／バラードなので上限 1.5、余韻は締めない', 'sparse drums / ballad: capped at 1.5, tails not tightened') : tr('上限 4', 'cap 4');
+  why('punchDb', kc == null ? tr('キックの強さを測れなかった → パンチなし', 'Kick strength could not be measured → no punch')
+    : kShort > 0 ? tr(`キック帯域（150 Hz 以下）のピーク/RMS ${kc.toFixed(2)} dB が基準の範囲（${KICK_RANGE[0]}〜${KICK_RANGE[1]} dB）より ${kShort.toFixed(2)} dB 弱い → 150 Hz 以下だけアタック +${p.punchDb} dB・余韻 ${p.tightDb} dB（${capWhy}）`,
+      `Kick band (below 150 Hz) peak/RMS ${kc.toFixed(2)} dB is ${kShort.toFixed(2)} dB under the reference range (${KICK_RANGE[0]}–${KICK_RANGE[1]} dB) → attack +${p.punchDb} dB below 150 Hz only, tails ${p.tightDb} dB (${capWhy})`)
+    : tr(`キック帯域（150 Hz 以下）のピーク/RMS ${kc.toFixed(2)} dB は基準の範囲（${KICK_RANGE[0]}〜${KICK_RANGE[1]} dB）内 → パンチ・締めなし`, `Kick band (below 150 Hz) peak/RMS ${kc.toFixed(2)} dB is within the reference range (${KICK_RANGE[0]}–${KICK_RANGE[1]} dB) → no punch or tightening`));
 
   // highs: no static shelf on the source. The finished master's loud-part >5 kHz / >12 kHz shares are checked
   // against the range of the user's approved masters (liftHigh): above it a loud-only broad bell ('bright') cuts
@@ -106,14 +108,16 @@ export function prescribe(d) {
   p.highHz = 4300; p.highShelfDb = 0; p.airDb = 0;
   // +1 dB shelf below 90 Hz only when the lows are clearly thin (both 20-60 and 60-125 Hz under the median - margin)
   const thin = ex && ex.bands.slice(0, 2).every((b) => overDb(b) < -BROAD_MARGIN);
-  p.bassDb = is808 || dense || !thin ? 0 : 1.0;
-  why('bassDb', is808 ? tr('808 の低域はそのまま', '808 low end left as is') : dense ? tr('すでに密な音源 → 低域シェルフはそのまま', 'Already dense source → low shelf left as is')
-    : thin ? tr(`低域が一般的な楽曲より明らかに少ない（20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB、60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB）→ 90 Hz 以下をシェルフで +1 dB`, `Lows clearly under typical masters (20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB, 60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB) → +1 dB shelf below 90 Hz`)
+  // by the shortfall beyond the margin (the smaller of the two bands), 0.5 dB steps, at most BASS_CAP
+  const lowShort = thin ? Math.min(-overDb(ex.bands[0]), -overDb(ex.bands[1])) - BROAD_MARGIN : 0;
+  p.bassDb = is808 || !thin ? 0 : +clamp(Math.round(lowShort * 2) / 2, 0.5, BASS_CAP).toFixed(1);
+  why('bassDb', is808 ? tr('808 の低域はそのまま', '808 low end left as is')
+    : thin ? tr(`低域が基準の範囲より少ない（20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB、60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB、範囲の下端から ${lowShort.toFixed(1)} dB 不足）→ 90 Hz 以下をシェルフで +${p.bassDb} dB`, `Lows under the reference range (20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB, 60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB, ${lowShort.toFixed(1)} dB short of its lower end) → +${p.bassDb} dB shelf below 90 Hz`)
     : tr('低域は一般的な楽曲の範囲内 → 低域シェルフなし', 'Lows within the typical range → no low shelf'));
 
   // dynamic bells (loud-moment only)
   const dyn = [];
-  if (!ballad) {
+  {
     // Cymbals: one DynBand class, two settings. A single bell for both (9 kHz Q0.6, cuts added)
     // missed YK's hats at ~10 kHz (+0.5 dB stab), so crash and hat keep their own bands:
     // - crash (here): the band's loudest 15% are mostly crash / ride wash, which rings for 1-2 s, so
@@ -123,7 +127,7 @@ export function prescribe(d) {
     //   10 kHz band's average gets up to 6 dB for ~40 ms, quiet hats included.
     // depth set by tameAir from the master's crash peaks (CRASH_CAP); starts off so the measurement sees the song as is
     dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 200, on: false });
-  } else why('high', tr('バラード → シンバル・ハイハット抑えなし', 'Ballad → no cymbal / hi-hat control'));
+  }
   // fixed narrow peaks 2-5 kHz (Suno's ~2.1/2.2/2.35/2.5 and 3.5-3.7 kHz): cut the excess over
   // +2.5 dB, narrow and on loud moments only. A 2x-excess rule (max 6) matched the loud-frame LTAS
   // of typical masters better but lost vocal gloss (E1 A/B 2026-09-29), so back to 1x (max 4).
@@ -152,17 +156,19 @@ export function prescribe(d) {
     why('res', tr(`鳴り続ける共振 ${peaks.map((r) => `${r.hz} Hz（+${r.promDb} dB）`).join(' / ')} を狭く（Q8）、大きい瞬間だけ抑える（艶を残すため、はみ出し分だけ）`, `Persistent resonances ${peaks.map((r) => `${r.hz} Hz (+${r.promDb} dB)`).join(' / ')} narrowly cut (Q8) at loud moments only (by the excess only, to keep the gloss)`)
       + (soft ? tr('。ピアノなど曲自身の音の可能性もあるので浅め。耳で確認を', '. Kept shallow since it may be the song\'s own notes (e.g. piano). Check by ear') : ''));
   }
-  if (growthHigh >= 6 && !ballad) {
+  // harsh bins: only when the highs grow more than HARSH_GROWTH dB into the loud parts, by the excess
+  // (1 dB at the threshold, +0.5 dB per dB over it, at most 3). Ballads too: no blanket off (2026-11-29).
+  if (growthHigh >= HARSH_GROWTH && d.harshBins.length) {
+    const hd = +clamp(1 + 0.5 * (growthHigh - HARSH_GROWTH), 1, 3).toFixed(1);
     d.harshBins.forEach((b, i) => {
-      dyn.push({ id: `harsh${i}`, label: tr(`刺さり ${b.hz} Hz`, `Harshness ${b.hz} Hz`), hz: b.hz, q: 3, depth: 2.0, ratio: 4, att: 3, rel: 100, on: true });
+      dyn.push({ id: `harsh${i}`, label: tr(`刺さり ${b.hz} Hz`, `Harshness ${b.hz} Hz`), hz: b.hz, q: 3, depth: hd, ratio: 4, att: 3, rel: 100, on: true });
     });
-    if (d.harshBins.length) why('harsh', tr(`サビなど大きい場面で高域が ${growthHigh.toFixed(1)} dB 伸びる → ${d.harshBins.map((b) => b.hz + ' Hz').join(' / ')} を大きい瞬間だけ狭くカット（シェルフで削ると遠くなるので使わない）`, `Highs grow ${growthHigh.toFixed(1)} dB in loud parts such as the chorus → narrow cuts at ${d.harshBins.map((b) => b.hz + ' Hz').join(' / ')} at loud moments only (no shelf, which would sound distant)`));
+    why('harsh', tr(`サビなど大きい場面で高域が ${growthHigh.toFixed(1)} dB 伸びる（目安 ${HARSH_GROWTH} dB まで）→ 超えた分に応じて ${d.harshBins.map((b) => b.hz + ' Hz').join(' / ')} を大きい瞬間だけ ${hd} dB 狭くカット（シェルフで削ると遠くなるので使わない）`, `Highs grow ${growthHigh.toFixed(1)} dB in loud parts such as the chorus (typical up to ${HARSH_GROWTH} dB) → narrow ${hd} dB cuts at ${d.harshBins.map((b) => b.hz + ' Hz').join(' / ')} at loud moments only, by the excess (no shelf, which would sound distant)`));
   }
   // Suno fizz: metallic hash centred around 9-10 kHz (cymbals / vocal air). Narrow and loud-only,
   // so the top keeps its sheen the rest of the time; deepened by the master measurement (tameAir).
   // depth set by tameAir from the master's 9-10 kHz share / spikes (was a fixed 1 dB, 2 dB on bright sources)
-  if (!ballad) dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 2, rel: 80, on: false });
-  else why('fizz', tr('バラード → シャリシャリ処理なし', 'Ballad → no fizz control'));
+  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 2, rel: 80, on: false });
   const sibDepth = ballad || brightSource ? 0 : 1.5;
   dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
   // over-bright highs: depth set by liftHigh from the master's loud >5 kHz share; starts off
@@ -172,10 +178,7 @@ export function prescribe(d) {
   p.dyn = [...broadBells, ...dyn];
 
   // vocals / image
-  p.presenceDb = ballad ? 0 : 0.5;
-  why('presenceDb', ballad ? tr('ボーカルが前に出ている想定 → 中央の持ち上げなし', 'Vocals assumed to be forward already → no centre lift') : tr('中央（ボーカル）の 3 kHz を +0.5、サイドを少し下げて歌を前に', '+0.5 dB at 3 kHz in the centre (vocal), sides slightly lower to bring the vocal forward'));
-  p.monoHz = 120; p.width = 5;
-  why('width', tr(`120 Hz 以下をモノラルにまとめ、ステレオ幅 +5%${d.lowSideDb > -10 ? `（低域にステレオ成分が多い: ${d.lowSideDb.toFixed(1)} dB）` : ''}`, `Mono below 120 Hz, stereo width +5%${d.lowSideDb > -10 ? ` (lots of stereo in the lows: ${d.lowSideDb.toFixed(1)} dB)` : ''}`));
+  Object.assign(p, stereoByRange(d, why));
 
   // glue / colour / space
   // Glue is set like a mastering engineer sets a bus compressor: by the amount on the loud parts
@@ -183,14 +186,28 @@ export function prescribe(d) {
   // sitting at a constant 1-1.5 dB like the old fixed -20 dB / 1.25:1 did on flat Suno mixes.
   // Songs whose sections differ get more (it evens them out); dense sources and ballads get less.
   p.glueRatio = dense ? 1.5 : 2; p.glueAttack = 30;
-  p.glueDepth = dense || ballad ? 1.0 : spread >= 4 ? 2.0 : 1.5;
+  // 2026-11-29 (excess only): glue only when the sections differ more than the reference range (section loudness
+  // p95-p5 over its p90), by the excess, at most GLUE_CAP. In range: no glue (the threshold solve sees depth 0).
+  const sOver = spread - SECTION_RANGE[1];
+  p.glueDepth = sOver > 0 ? +clamp(Math.round(sOver * 2) / 2, 0.5, GLUE_CAP).toFixed(1) : 0;
   p.glueRelPeak = +(beat / 4).toFixed(1); p.glueRelRms = +(beat / 2).toFixed(1);
-  why('glue', tr(`グルーは大きい所で ${p.glueDepth} dB 抑える量に合わせる（${p.glueRatio}:1、${dense ? 'すでに密な音源なので浅く' : ballad ? 'バラードなので抑揚を残して浅く' : spread >= 4 ? `セクション差 ${spread.toFixed(1)} dB をならすため多め` : '標準'}）。リリースは ${bpm.toFixed(1)} BPM に同期（${p.glueRelPeak} / ${p.glueRelRms} ms）`,
-    `Glue set to ${p.glueDepth} dB on the loud parts (${p.glueRatio}:1, ${dense ? 'light: already dense' : ballad ? 'light: keeps the ballad\'s dynamics' : spread >= 4 ? `more: evens out a ${spread.toFixed(1)} dB section spread` : 'standard'}), releases synced to ${bpm.toFixed(1)} BPM (${p.glueRelPeak} / ${p.glueRelRms} ms)`));
-  p.colorDrive = dense ? 1.0 : 2.5;
-  why('colorDrive', dense ? tr('すでに密な音源 → テープ倍音はごく軽く（1.0、にじみ防止）', 'Already dense source → very light tape harmonics (1.0, to avoid smearing)') : tr('テープ系の倍音を軽く（ドライブ 2.5、音量は自動で合わせる）', 'Light tape-style harmonics (drive 2.5, level auto-matched)'));
-  p.spaceMix = dense ? 1.0 : 3.5; p.spacePredelay = +(beat / 4).toFixed(1); p.spaceDecay = ballad ? 1.8 : 1.2;
-  why('spaceMix', tr(`ごく薄い空間 ${p.spaceMix}%（プリディレイ 16 分音符 = ${p.spacePredelay} ms）`, `Very light space ${p.spaceMix}% (pre-delay one 16th = ${p.spacePredelay} ms)`));
+  why('glue', sOver > 0
+    ? tr(`セクション間の音量差 ${spread.toFixed(1)} dB が基準の範囲（${SECTION_RANGE[0]}〜${SECTION_RANGE[1]} dB）を ${sOver.toFixed(1)} dB 超える → グルーで大きい所を ${p.glueDepth} dB 抑える（${p.glueRatio}:1、上限 ${GLUE_CAP} dB、リリースは ${bpm.toFixed(1)} BPM に同期 ${p.glueRelPeak} / ${p.glueRelRms} ms）`,
+      `Section loudness spread ${spread.toFixed(1)} dB is ${sOver.toFixed(1)} dB over the reference range (${SECTION_RANGE[0]}–${SECTION_RANGE[1]} dB) → glue takes ${p.glueDepth} dB off the loud parts (${p.glueRatio}:1, cap ${GLUE_CAP} dB, releases synced to ${bpm.toFixed(1)} BPM: ${p.glueRelPeak} / ${p.glueRelRms} ms)`)
+    : tr(`セクション間の音量差 ${spread.toFixed(1)} dB は基準の範囲（${SECTION_RANGE[0]}〜${SECTION_RANGE[1]} dB）内 → グルーなし`, `Section loudness spread ${spread.toFixed(1)} dB is within the reference range (${SECTION_RANGE[0]}–${SECTION_RANGE[1]} dB) → no glue`));
+  // tape: only for a waveform spikier than the reference range (micro-crest over its p90), by the excess.
+  // Measured on the loudness-locked master: each drive unit lowers the micro-crest by only ~0.02-0.04 dB,
+  // so it is capped at TAPE_CAP and only rounds off part of a large excess. In range: no tape.
+  const mc = d.microCrestDb, mcOver = mc == null ? 0 : mc - MC_RANGE[1];
+  p.colorDrive = mcOver > 0 ? +clamp(Math.round(mcOver / TAPE_PER_UNIT * 2) / 2, 0.5, TAPE_CAP).toFixed(1) : 0;
+  why('colorDrive', mc == null ? tr('波形の尖り（50 ms のピーク/RMS）を測れなかった → テープなし', 'Waveform spikiness (50 ms peak/RMS) could not be measured → no tape')
+    : mcOver > 0 ? tr(`波形の尖り（50 ms のピーク/RMS）${mc.toFixed(2)} dB が基準の範囲（${MC_RANGE[0]}〜${MC_RANGE[1]} dB）を ${mcOver.toFixed(2)} dB 超える → テープ ${p.colorDrive}（1 あたり約 0.03 dB しか丸まらないので上限 ${TAPE_CAP}、音量は自動で合わせる）`,
+      `Waveform spikiness (50 ms peak/RMS) ${mc.toFixed(2)} dB is ${mcOver.toFixed(2)} dB over the reference range (${MC_RANGE[0]}–${MC_RANGE[1]} dB) → tape ${p.colorDrive} (each unit rounds off only ~0.03 dB, so capped at ${TAPE_CAP}; level auto-matched)`)
+    : tr(`波形の尖り（50 ms のピーク/RMS）${mc.toFixed(2)} dB は基準の範囲（${MC_RANGE[0]}〜${MC_RANGE[1]} dB）内 → テープなし`, `Waveform spikiness (50 ms peak/RMS) ${mc.toFixed(2)} dB is within the reference range (${MC_RANGE[0]}–${MC_RANGE[1]} dB) → no tape`));
+  // space: no measure of how wet the source is responds to the 3.5 % room (gap fill and micro-crest stay within
+  // 0.05 dB up to 8 %), so there is no measured shortfall to make up → none. The knob stays for taste.
+  p.spaceMix = 0; p.spacePredelay = +(beat / 4).toFixed(1); p.spaceDecay = ballad ? 1.8 : 1.2;
+  why('spaceMix', tr('原音の響きが基準の範囲より足りないと示す測定がない（薄い空間を足しても隙間の埋まり方・波形の尖りはほぼ変わらない）→ 空間は足さない。好みで足す場合はつまみで', 'No measurement shows the source short of room sound against the reference range (a light room barely changes gap fill or spikiness) → no space added. Add it by taste with the knob'));
 
   // abrupt (cut-off) ending: a short room tail after the cut on export only; the song body is untouched
   p.endTail = d.endAbrupt ? 1.5 : 0;
@@ -198,7 +215,7 @@ export function prescribe(d) {
     'The song ends with a hard cut → on export, a short room tail (above 500 Hz, 1.5 s) made from the last 0.45 s only is added after the cut (the song itself is unchanged)'));
 
   const decisions = { bpm: +bpm.toFixed(1), is808, dense, movingBass, subBass, brightSource, veryDark, ballad, sparseDrums,
-    highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +spread.toFixed(1), endAbrupt: !!d.endAbrupt, srcKickCrestDb: d.kickCrestDb ?? null,
+    highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +spread.toFixed(1), endAbrupt: !!d.endAbrupt, srcKickCrestDb: d.kickCrestDb ?? null, srcMicroCrestDb: d.microCrestDb ?? null,
     srcHfDb: d.hfLoud ? +d.hfLoud.above5kDb.toFixed(1) : null,
     bandOverDb: ex ? Object.fromEntries(ex.bands.map((b) => [`${b.lo}-${b.hi}`, +overDb(b).toFixed(1)])) : null,
     scale: ex ? ex.scale.map((c) => NAMES[c]) : null, songNotesKept: kept, sectionRises: secItems };
@@ -207,6 +224,10 @@ export function prescribe(d) {
 
 const BROAD_MARGIN = 2, BROAD_CAP = 2, BROAD_MIN = 0.5; // cut only beyond median + 2 dB; ignore cuts under 0.5 dB
 const NOTE_CENTS = 20;
+const HARSH_GROWTH = 6, BASS_CAP = 1.5;
+const SECTION_RANGE = [2.39, 8.81], GLUE_CAP = 2.5; // section-loudness spread p10/p90 of the reference masters (dB)
+const KICK_RANGE = [8.21, 12.17], PUNCH_PER_UNIT = 0.05; // kick crest p10/p90 of the reference masters (dB)
+const MC_RANGE = [8.73, 9.78], TAPE_PER_UNIT = 0.03, TAPE_CAP = 3; // micro-crest p10/p90 of the reference masters (dB)
 const SEC_RISE = 2, SEC_MIN = 20, SEC_CAP = 3, SEC_FADE = 2;
 
 // Section rises from analyze.excessProfile().sections (port of excess_cuts._sections): per low band, windows whose
@@ -266,30 +287,33 @@ export function tameAir(auto, x) {
   const dec = auto.decisions || {};
   const e = Math.min(3, x.shareDb), k = x.spikeDb, tx = x.topDb || 0;
   const cx = x.crashDb ?? -99, hx = x.hatDb ?? -99;
-  const share = e > 0.5, spike = k > 0.3, air = (share || spike) && !dec.ballad && !dec.veryDark;
-  const top = tx > 0 && !dec.ballad;
+  // ballads (2026-11-29, excess only): no blanket off. Their 9-10 kHz share is mostly vocal air, so only spikes,
+  // crash / hat peaks and 11k surges over the reference range count, and no floor is applied.
+  const share = e > 0.5 && !dec.ballad, spike = k > 0.3, air = (share || spike) && !dec.veryDark;
+  const top = tx > 0, floor = dec.ballad ? 0 : HF_FLOOR;
   const out = { ...auto, decisions: { ...dec, airExcessDb: +e.toFixed(1), airSpikeDb: +k.toFixed(1), topSurgeDb: +(TOP_CAP + tx).toFixed(1),
     crashPeakDb: +(CRASH_CAP + cx).toFixed(1), hatPeakDb: +(HAT_CAP + hx).toFixed(1) } };
-  if (dec.ballad) return out;
   const p = structuredClone(auto.params), reasons = [...auto.reasons];
   const fz = p.dyn.find((y) => y.id === 'fizz');
   if (fz) {
-    fz.depth = +Math.max(HF_FLOOR, air ? Math.min(3, spike ? 3 : e) : 0).toFixed(1); fz.on = true;
+    fz.depth = +Math.max(floor, air ? Math.min(3, spike ? 3 : e) : 0).toFixed(1); fz.on = fz.depth > 0;
     const why = [share && tr(`9〜10 kHz の量が一般的な楽曲の上限より ${e.toFixed(1)} dB 多い`, `9–10 kHz level ${e.toFixed(1)} dB above the upper end of typical masters`),
       spike && tr(`9〜10 kHz の瞬間的な突き出しが一般的な楽曲の上限より ${k.toFixed(1)} dB 強い`, `9–10 kHz spikes ${k.toFixed(1)} dB above the upper end of typical masters`)].filter(Boolean).join(tr('／', ' / '));
     reasons.push({ key: 'fizz', text: air
       ? why + tr(` → シャリシャリ抑えを ${fz.depth} dB に（大きい瞬間だけ）`, ` → fizz control ${fz.depth} dB (loud moments only)`)
-      : tr(`9〜10 kHz の量も突き出しも一般的な楽曲の範囲内 → シャリシャリ抑えは最小の ${fz.depth} dB だけ（大きい瞬間だけ）`, `9–10 kHz level and spikes within the typical range → fizz control only ${fz.depth} dB (loud moments only)`) });
+      : fz.depth > 0 ? tr(`9〜10 kHz の量も突き出しも一般的な楽曲の範囲内 → シャリシャリ抑えは最小の ${fz.depth} dB だけ（大きい瞬間だけ）`, `9–10 kHz level and spikes within the typical range → fizz control only ${fz.depth} dB (loud moments only)`)
+      : tr('9〜10 kHz の突き出しは基準の範囲内（バラードはこの帯域の量は声の空気感なので見ない）→ シャリシャリ抑えなし', '9–10 kHz spikes within the reference range (on ballads the band level is vocal air, so it is not used) → no fizz control') });
   }
   const hi = p.dyn.find((y) => y.id === 'high');
   if (hi) {
-    hi.depth = +Math.min(CRASH_MAX, Math.max(HF_FLOOR, cx)).toFixed(1); hi.on = true;
+    hi.depth = +Math.min(CRASH_MAX, Math.max(floor, cx)).toFixed(1); hi.on = hi.depth > 0;
     const pk = (CRASH_CAP + cx).toFixed(1);
     reasons.push({ key: 'high', text: cx > 0
-      ? tr(`大きい所のシンバルのピーク（6〜11 kHz、${pk} dB）が承認済みマスターの目安（${CRASH_CAP} dB）を ${cx.toFixed(1)} dB 超える → 鳴っている間だけ 8 kHz 付近を ${hi.depth} dB 抑える`,
-        `Cymbal peaks on the loud parts (6–11 kHz, ${pk} dB) ${cx.toFixed(1)} dB over the approved masters' range (${CRASH_CAP} dB) → ${hi.depth} dB around 8 kHz while they ring`)
-      : tr(`シンバルのピーク（${pk} dB）は承認済みマスターの範囲内（目安 ${CRASH_CAP} dB）→ シンバル抑えは最小の ${hi.depth} dB だけ`,
-        `Cymbal peaks (${pk} dB) within the approved masters' range (${CRASH_CAP} dB) → cymbal control only ${hi.depth} dB`) });
+      ? tr(`大きい所のシンバルのピーク（6〜11 kHz、${pk} dB）が基準（${CRASH_CAP} dB）を ${cx.toFixed(1)} dB 超える → 鳴っている間だけ 8 kHz 付近を ${hi.depth} dB 抑える`,
+        `Cymbal peaks on the loud parts (6–11 kHz, ${pk} dB) ${cx.toFixed(1)} dB over the reference range (${CRASH_CAP} dB) → ${hi.depth} dB around 8 kHz while they ring`)
+      : hi.depth > 0 ? tr(`シンバルのピーク（${pk} dB）は基準内（${CRASH_CAP} dB）→ シンバル抑えは最小の ${hi.depth} dB だけ`,
+        `Cymbal peaks (${pk} dB) within the reference range (${CRASH_CAP} dB) → cymbal control only ${hi.depth} dB`)
+      : tr(`シンバルのピーク（${pk} dB）は基準内（${CRASH_CAP} dB）→ シンバル抑えなし`, `Cymbal peaks (${pk} dB) within the reference range (${CRASH_CAP} dB) → no cymbal control`) });
   }
   if (top) {
     const depth = +Math.min(4, Math.max(1.5, 6 * tx)).toFixed(1), surge = (TOP_CAP + tx).toFixed(1);
@@ -303,9 +327,9 @@ export function tameAir(auto, x) {
     const cap = +Math.min(HAT_MAX, Math.max(1, hx)).toFixed(1);
     p.dyn.push({ id: 'hat', label: tr('ハイハット抑え (10k)', 'Hi-hat control (10k)'), hz: 10000, q: 0.8, depth: 0, ratio: 1.5, att: 5, rel: 200,
       fast: 6, sens: 1, fratio: 4, frel: 40, cap, on: true });
-    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が承認済みマスターの目安（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに 10 kHz 付近を最大 ${cap} dB・約 40 ms 抑える`,
-      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the approved masters' range (${HAT_CAP} dB) → up to ${cap} dB for about 40 ms per hit around 10 kHz`) });
-  } else reasons.push({ key: 'hat', text: tr(`ハイハットの一打（${hpk} dB）は承認済みマスターの範囲内（目安 ${HAT_CAP} dB）→ ハイハット抑えなし`, `Hi-hat hits (${hpk} dB) within the approved masters' range (${HAT_CAP} dB) → no hi-hat control`) });
+    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が基準（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに 10 kHz 付近を最大 ${cap} dB・約 40 ms 抑える`,
+      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the reference range (${HAT_CAP} dB) → up to ${cap} dB for about 40 ms per hit around 10 kHz`) });
+  } else reasons.push({ key: 'hat', text: tr(`ハイハットの一打（${hpk} dB）は基準内（${HAT_CAP} dB）→ ハイハット抑えなし`, `Hi-hat hits (${hpk} dB) within the reference range (${HAT_CAP} dB) → no hi-hat control`) });
   return { ...out, params: p, reasons };
 }
 
@@ -322,8 +346,56 @@ export const HF_RANGE = { lo: -22.9, hi: -15.1 }, HF_RANGE_BALLAD = { lo: -28.6,
 export const AIR_LO = -30.5, AIR_LO_BALLAD = -36.3;
 export const HF_LIFT_MAX = 4, BRIGHT_MAX = 4, BRIGHT_EFF = 0.7, AIR_MAX = 2;
 const sgn = (v) => `${v > 0 ? '+' : ''}${(+v).toFixed(1)}`;
-const brightReason = (hf, R, depth) => ({ key: 'hfCut', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が承認済みマスターの範囲（${R.lo}〜${R.hi} dB）より ${(hf - R.hi).toFixed(1)} dB 多い → 7 kHz 付近を大きい瞬間だけ ${depth} dB 抑える`,
-  `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, ${(hf - R.hi).toFixed(1)} dB over the approved masters' range (${R.lo} to ${R.hi} dB) → ${depth} dB around 7 kHz at loud moments only`) });
+
+// Stereo by range: the source's side/mid ratios against the user's approved masters (p10..p90, duplicates removed).
+// The master chain before the stereo stage is linked, so the source's image is the master's image.
+// - spread (mean side/mid of 500-2k, 2-4.5k, 4.5-14k): under the range -> width up to the low edge (not when the
+//   song already cancels in mono), over it -> width down to the high edge;
+// - lows (30-150 Hz side/mid) over the range: mono below a cutoff that grows with the excess;
+// - 2-4.5 kHz side over the range (wide guitars around the vocal): the M/S presence bell by the excess.
+export const SPREAD_RANGE = { lo: -9.8, hi: -3.3 }, LOW_SIDE_HI = -14.3, PRES_SIDE_HI = -0.8;
+export const WIDTH_UP_MAX = 25, WIDTH_DOWN_MAX = 20, WIDEN_CORR_MIN = 0.2, PRESENCE_MAX = 1.5;
+export function stereoByRange(d, why) {
+  const o = { width: 0, monoHz: 0, presenceDb: 0 };
+  const f1 = (v) => (+v).toFixed(1);
+  // presence
+  const pe = d.presSideDb != null ? d.presSideDb - PRES_SIDE_HI : -1;
+  if (pe >= 0.3) {
+    o.presenceDb = +Math.min(PRESENCE_MAX, pe).toFixed(1);
+    why('presenceDb', tr(`2〜4.5 kHz の左右の広がり（中央比 ${f1(d.presSideDb)} dB）が基準の範囲の上限（${PRES_SIDE_HI} dB）より ${f1(pe)} dB 広い → 中央（ボーカル）の 3 kHz を ${sgn(o.presenceDb)} dB、サイドを ${sgn(-o.presenceDb / 2)} dB`,
+      `2–4.5 kHz side level (${f1(d.presSideDb)} dB vs mid) ${f1(pe)} dB over the reference range (${PRES_SIDE_HI} dB) → ${sgn(o.presenceDb)} dB at 3 kHz in the centre (vocal), ${sgn(-o.presenceDb / 2)} dB on the sides`));
+  } else why('presenceDb', tr(`2〜4.5 kHz の左右の広がり（中央比 ${f1(d.presSideDb ?? 0)} dB）は基準の範囲内（上限 ${PRES_SIDE_HI} dB）→ 中央の持ち上げなし`,
+    `2–4.5 kHz side level (${f1(d.presSideDb ?? 0)} dB vs mid) within the reference range (up to ${PRES_SIDE_HI} dB) → no centre lift`));
+  // lows
+  const le = d.lowSideDb - LOW_SIDE_HI;
+  if (le >= 0.3) {
+    o.monoHz = Math.min(150, Math.max(80, Math.round((60 + 20 * le) / 10) * 10));
+    why('monoHz', tr(`低域（30〜150 Hz）の左右の広がり（中央比 ${f1(d.lowSideDb)} dB）が基準の範囲の上限（${LOW_SIDE_HI} dB）より ${f1(le)} dB 広い → ${o.monoHz} Hz 以下をモノラルに`,
+      `Low-end (30–150 Hz) side level (${f1(d.lowSideDb)} dB vs mid) ${f1(le)} dB over the reference range (${LOW_SIDE_HI} dB) → mono below ${o.monoHz} Hz`));
+  } else why('monoHz', tr(`低域（30〜150 Hz）の左右の広がり（中央比 ${f1(d.lowSideDb)} dB）は基準の範囲内（上限 ${LOW_SIDE_HI} dB）→ モノラル化なし`,
+    `Low-end (30–150 Hz) side level (${f1(d.lowSideDb)} dB vs mid) within the reference range (up to ${LOW_SIDE_HI} dB) → no mono fold`));
+  // spread
+  if (d.midSideDb == null || d.presSideDb == null) return o;
+  const sp = (d.midSideDb + d.presSideDb + d.highSideDb) / 3, R = SPREAD_RANGE, c5 = d.corrP5 ?? 1;
+  const pct = (db) => Math.round((10 ** (db / 20) - 1) * 100);
+  const rng = `${R.lo}〜${R.hi} dB`, rngEn = `${R.lo} to ${R.hi} dB`;
+  if (sp < R.lo - 0.3 && c5 < WIDEN_CORR_MIN) {
+    why('width', tr(`ステレオの広がり（500 Hz〜14 kHz、中央比 ${f1(sp)} dB）は基準の範囲（${rng}）より狭いが、モノラルで打ち消し合う場面がある（相関 ${c5.toFixed(2)}）→ 広げない`,
+      `Stereo spread (500 Hz–14 kHz, ${f1(sp)} dB vs mid) under the reference range (${rngEn}), but parts cancel in mono (correlation ${c5.toFixed(2)}) → not widened`));
+  } else if (sp < R.lo - 0.3) {
+    o.width = Math.min(WIDTH_UP_MAX, pct(R.lo - sp));
+    why('width', tr(`ステレオの広がり（500 Hz〜14 kHz、中央比 ${f1(sp)} dB）が基準の範囲（${rng}）より ${f1(R.lo - sp)} dB 狭い → ステレオ幅 +${o.width}%`,
+      `Stereo spread (500 Hz–14 kHz, ${f1(sp)} dB vs mid) ${f1(R.lo - sp)} dB under the reference range (${rngEn}) → stereo width +${o.width}%`));
+  } else if (sp > R.hi + 0.3) {
+    o.width = Math.max(-WIDTH_DOWN_MAX, pct(R.hi - sp));
+    why('width', tr(`ステレオの広がり（500 Hz〜14 kHz、中央比 ${f1(sp)} dB）が基準の範囲（${rng}）より ${f1(sp - R.hi)} dB 広い → ステレオ幅 ${o.width}%`,
+      `Stereo spread (500 Hz–14 kHz, ${f1(sp)} dB vs mid) ${f1(sp - R.hi)} dB over the reference range (${rngEn}) → stereo width ${o.width}%`));
+  } else why('width', tr(`ステレオの広がり（500 Hz〜14 kHz、中央比 ${f1(sp)} dB）は基準の範囲内（${rng}）→ ステレオ幅はそのまま`,
+    `Stereo spread (500 Hz–14 kHz, ${f1(sp)} dB vs mid) within the reference range (${rngEn}) → stereo width unchanged`));
+  return o;
+}
+const brightReason = (hf, R, depth) => ({ key: 'hfCut', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲（${R.lo}〜${R.hi} dB）より ${(hf - R.hi).toFixed(1)} dB 多い → 7 kHz 付近を大きい瞬間だけ ${depth} dB 抑える`,
+  `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, ${(hf - R.hi).toFixed(1)} dB over the reference range (${R.lo} to ${R.hi} dB) → ${depth} dB around 7 kHz at loud moments only`) });
 export function liftHigh(auto, m, spec, srcTopDb) {
   const dec = auto.decisions || {};
   const R = dec.ballad ? HF_RANGE_BALLAD : HF_RANGE, airLo = dec.ballad ? AIR_LO_BALLAD : AIR_LO;
@@ -353,12 +425,12 @@ export function liftHigh(auto, m, spec, srcTopDb) {
       if (g - g0 >= 0.2) {
         p.highShelfDb = g; changed = true;
         reasons.push({ key: 'hfLift', text: hf < R.lo && !keepDark
-          ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が承認済みマスターの範囲の下限（${R.lo} dB）より暗い → 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the approved masters' range (${R.lo} dB) → ${sgn(g)} dB above 4.3 kHz`)
+          ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲の下限（${R.lo} dB）より暗い → 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the reference range (${R.lo} dB) → ${sgn(g)} dB above 4.3 kHz`)
           : tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${hf.toFixed(1)} dB、音源 ${src} dB）→ 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${darkGap.toFixed(1)} dB darker than the source (${hf.toFixed(1)} vs ${src} dB) → ${sgn(g)} dB above 4.3 kHz`) });
       }
     }
     if (!changed && keepDark) reasons.push({ key: 'highShelfDb', text: tr(`バラード・暗めの曲で、大きい場面の 5 kHz 以上（${hf.toFixed(1)} dB）は元の音源（${src ?? '?'} dB）より ${DARK_MAX} dB 以上暗くなっていない → 高域シェルフなし（曲の暗さを残す）`, `Ballad / dark song: the loud parts above 5 kHz (${hf.toFixed(1)} dB) are not ${DARK_MAX} dB darker than the source (${src ?? '?'} dB) → no high shelf (keeps its dark character)`) });
-    else if (!changed) reasons.push({ key: 'highShelfDb', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB は承認済みマスターの範囲内（${R.lo}〜${R.hi} dB）→ 高域シェルフなし`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB within the approved masters' range (${R.lo} to ${R.hi} dB) → no high shelf`) });
+    else if (!changed) reasons.push({ key: 'highShelfDb', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB は基準の範囲内（${R.lo}〜${R.hi} dB）→ 高域シェルフなし`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB within the reference range (${R.lo} to ${R.hi} dB) → no high shelf`) });
   }
   if (m.above12kDb != null) {
     const t0 = hfShift(spec, p.highHz, g0, a0, 12000);
@@ -374,7 +446,7 @@ export function liftHigh(auto, m, spec, srcTopDb) {
         p.airDb = a; changed = true;
         reasons.push({ key: 'airDb', text: darkTop
           ? tr(`大きい場面の 12 kHz 以上が元の音源より ${(srcTopDb - t1).toFixed(1)} dB 暗い（${t1.toFixed(1)} dB、音源 ${srcTopDb.toFixed(1)} dB）→ 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${(srcTopDb - t1).toFixed(1)} dB darker than the source (${t1.toFixed(1)} vs ${srcTopDb.toFixed(1)} dB) → ${sgn(a)} dB above 16 kHz`)
-          : tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB が承認済みマスターの範囲の下限（${airLo} dB）より少ない → 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB, under the approved masters' range (${airLo} dB) → ${sgn(a)} dB above 16 kHz`) });
+          : tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB が基準の範囲の下限（${airLo} dB）より少ない → 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB, under the reference range (${airLo} dB) → ${sgn(a)} dB above 16 kHz`) });
       }
     } else if (srcTopDb != null && p.highShelfDb > g0 && t1 > srcTopDb - 0.5) {
       // aim 0.5 dB under the source: the static prediction misses the master by ~0.4 dB (E1: >12k -25.6 vs -25.95)
@@ -384,7 +456,7 @@ export function liftHigh(auto, m, spec, srcTopDb) {
       reasons.push({ key: 'top12Db', text: tr(`高域を上げると 12 kHz 以上が元の音源を超える → 12 kHz 以上を ${p.top12Db} dB（音源のシュワシュワを持ち上げない）`, `The lift would put >12 kHz over the source → ${p.top12Db} dB above 12 kHz (doesn't lift the codec swirl)`) });
     }
     if (p.airDb === a0 && darkTop) reasons.push({ key: 'airDb', text: tr(`バラード・暗めの曲で、大きい場面の 12 kHz 以上（${t1.toFixed(1)} dB）は元の音源（${srcTopDb.toFixed(1)} dB）より ${DARK_MAX} dB 以上暗くなっていない → エアーなし`, `Ballad / dark song: the loud parts above 12 kHz (${t1.toFixed(1)} dB) are not ${DARK_MAX} dB darker than the source (${srcTopDb.toFixed(1)} dB) → no air shelf`) });
-    else if (p.airDb === a0) reasons.push({ key: 'airDb', text: tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB は承認済みマスターの範囲内（下限 ${airLo} dB）→ エアーなし`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB within the approved masters' range (low end ${airLo} dB) → no air shelf`) });
+    else if (p.airDb === a0) reasons.push({ key: 'airDb', text: tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB は基準の範囲内（下限 ${airLo} dB）→ エアーなし`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB within the reference range (low end ${airLo} dB) → no air shelf`) });
   }
   return changed ? { ...out, params: p, reasons } : { ...out, reasons };
 }

@@ -367,6 +367,16 @@
     #solving { order: 4; }
   }
   body.busy #main, body.busy #viz, body.busy #expGroup, body.busy #pos { opacity: .35; pointer-events: none; }
+  /* processing toast (bottom-left): shows while the worker is busy */
+  #busy { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-width: 200px; max-width: calc(100vw - 32px); background: rgba(28,32,41,.96); border: 1px solid var(--line2); border-left: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.5); color: var(--text); font-size: 13px; pointer-events: none; opacity: 0; transform: translateY(12px); transition: opacity .18s, transform .18s; }
+  #busy.on { opacity: 1; transform: none; }
+  #busy .sp { width: 14px; height: 14px; flex: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: busyspin .8s linear infinite; }
+  #busy .bt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #busy .bp { color: var(--accent); font-variant-numeric: tabular-nums; }
+  #busy .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); border-radius: 0 0 0 10px; width: 0; transition: width .2s; }
+  @keyframes busyspin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #busy, #busy .bar { transition: none; } #busy .sp { animation-duration: 2.4s; } }
+  @media (max-width: 600px) { #busy { left: 12px; right: 12px; bottom: 12px; } }
 </style>
 </head>
 <body>
@@ -425,7 +435,7 @@
       <button id="ab" title="加工前の音と比べる（B キー）"><span>マスター</span><span>原音</span></button>
       <input type="range" id="pos" min="0" max="1" step="0.001" value="0" aria-label="再生位置">
       <span id="time">0:00 / 0:00</span>
-      <label class="lock" title="スライダーを動かしても音量を目標 LUFS に保つ"><input type="checkbox" id="lock" class="sw"><span class="t">ラウドネス固定</span><span class="ts">LUFS固定</span></label>
+      <label class="lock" title="スライダーを動かしても音量を目標 LUFS に保つ。A/B の原音も同じラウドネスにそろえて鳴らす"><input type="checkbox" id="lock" class="sw"><span class="t">ラウドネス固定</span><span class="ts">LUFS固定</span></label>
       <span id="solving"></span>
     </div>
     <div class="viz hidden" id="viz">
@@ -490,5 +500,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
 <script type="module" src="app.js"></script>
+<div id="busy" role="status" aria-live="polite"><i class="sp"></i><span class="bt"></span><span class="bp"></span><i class="bar"></i></div>
 </body>
 </html>
