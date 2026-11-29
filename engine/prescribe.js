@@ -394,8 +394,11 @@ export function stereoByRange(d, why) {
     `Stereo spread (500 Hz–14 kHz, ${f1(sp)} dB vs mid) within the reference range (${rngEn}) → stereo width unchanged`));
   return o;
 }
-const brightReason = (hf, R, depth) => ({ key: 'hfCut', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲（${R.lo}〜${R.hi} dB）より ${(hf - R.hi).toFixed(1)} dB 多い → 7 kHz 付近を大きい瞬間だけ ${depth} dB 抑える`,
-  `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, ${(hf - R.hi).toFixed(1)} dB over the reference range (${R.lo} to ${R.hi} dB) → ${depth} dB around 7 kHz at loud moments only`) });
+const brightReason = (hf, R, depth, aim = R.hi) => ({ key: 'hfCut', text: aim > R.hi
+  ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲（${R.lo}〜${R.hi} dB）より多い → 元の音源より ${SRC_DARK} dB 暗い ${aim.toFixed(1)} dB まで、7 kHz 付近を大きい瞬間だけ ${depth} dB 抑える（それ以上は暗くしない）`,
+    `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, over the reference range (${R.lo} to ${R.hi} dB) → ${depth} dB around 7 kHz at loud moments only, down to ${aim.toFixed(1)} dB (${SRC_DARK} dB under the source, no darker)`)
+  : tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲（${R.lo}〜${R.hi} dB）より ${(hf - R.hi).toFixed(1)} dB 多い → 7 kHz 付近を大きい瞬間だけ ${depth} dB 抑える`,
+    `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, ${(hf - R.hi).toFixed(1)} dB over the reference range (${R.lo} to ${R.hi} dB) → ${depth} dB around 7 kHz at loud moments only`) });
 export function liftHigh(auto, m, spec, srcTopDb) {
   const dec = auto.decisions || {};
   const R = dec.ballad ? HF_RANGE_BALLAD : HF_RANGE, airLo = dec.ballad ? AIR_LO_BALLAD : AIR_LO;
@@ -405,18 +408,24 @@ export function liftHigh(auto, m, spec, srcTopDb) {
   const p = structuredClone(auto.params), reasons = [...auto.reasons], g0 = p.highShelfDb, a0 = p.airDb;
   let changed = false;
   const b = p.dyn.find((y) => y.id === 'bright');
-  if (hf > R.hi + 0.3 && b) {
-    const need = (hf - R.hi) / BRIGHT_EFF;
+  // 2026-11-30 (「グルー無効だとこもる」: loud-only cuts act almost all the time on flat, loud songs): the range
+  // trim never takes the loud >5 kHz more than SRC_DARK dB under the source. Harshness caps (tameAir, crash,
+  // hat, spike bells) are separate and still cut what they find.
+  const brightAim = src != null && !keepDark ? Math.max(R.hi, src - SRC_DARK) : R.hi;
+  if (hf > brightAim + 0.3 && b) {
+    const need = (hf - brightAim) / BRIGHT_EFF;
     let lo = 0, hi = BRIGHT_MAX;
     for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (-bellShift(spec, b.hz, b.q, x) > need) hi = x; else lo = x; }
     b.depth = +hi.toFixed(1); b.on = true; changed = true;
-    out.decisions.brightAimDb = R.hi;
-    reasons.push(brightReason(hf, R, b.depth));
+    out.decisions.brightAimDb = brightAim;
+    reasons.push(brightReason(hf, R, b.depth, brightAim));
   } else {
     const darkGap = src != null ? src - hf : 0, ref = src != null ? Math.min(src, R.hi) : R.hi;
     let aim = null;
     if (keepDark) { if (darkGap >= DARK_MAX) aim = src - DARK_AIM; }
     else if (hf < Math.max(R.lo, ref - DARK_MAX)) aim = Math.max(R.lo, ref - DARK_AIM);
+    // the master's own cuts took the loud >5 kHz more than SRC_DARK dB under the source: lift back to that
+    if (!keepDark && src != null && darkGap > SRC_DARK + 0.3) aim = Math.max(aim ?? -Infinity, src - SRC_DARK);
     if (aim != null && aim - hf >= 0.3) {
       const miss = aim - hf, d0 = hfShift(spec, p.highHz, g0, a0);
       let lo = g0, hi = g0 + HF_LIFT_MAX;
@@ -437,14 +446,17 @@ export function liftHigh(auto, m, spec, srcTopDb) {
     const top = (a, t) => m.above12kDb + hfShift(spec, p.highHz, p.highShelfDb, a, 12000, t) - t0;
     const t1 = top(a0, 0);
     // dark songs / ballads: only against their own source, like the >5 kHz lift
-    const darkTop = keepDark && srcTopDb != null, airAim = darkTop ? srcTopDb - DARK_AIM : airLo;
-    if (darkTop ? t1 < srcTopDb - DARK_MAX : t1 < airLo - 0.3) {
+    const darkTop = keepDark && srcTopDb != null;
+    // normal songs: also never more than SRC_DARK dB under the source above 12 kHz (still under it: no swirl lift)
+    const srcGapTop = !keepDark && srcTopDb != null && t1 < srcTopDb - SRC_DARK - 0.3;
+    const airAim = darkTop ? srcTopDb - DARK_AIM : srcGapTop ? Math.max(airLo, srcTopDb - SRC_DARK) : airLo;
+    if (darkTop ? t1 < srcTopDb - DARK_MAX : (t1 < airLo - 0.3 || srcGapTop)) {
       let lo = a0, hi = a0 + AIR_MAX;
       for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (top(x, 0) > airAim) hi = x; else lo = x; }
       const a = +((lo + hi) / 2).toFixed(1);
       if (a - a0 >= 0.2) {
         p.airDb = a; changed = true;
-        reasons.push({ key: 'airDb', text: darkTop
+        reasons.push({ key: 'airDb', text: darkTop || (srcGapTop && t1 >= airLo - 0.3)
           ? tr(`大きい場面の 12 kHz 以上が元の音源より ${(srcTopDb - t1).toFixed(1)} dB 暗い（${t1.toFixed(1)} dB、音源 ${srcTopDb.toFixed(1)} dB）→ 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${(srcTopDb - t1).toFixed(1)} dB darker than the source (${t1.toFixed(1)} vs ${srcTopDb.toFixed(1)} dB) → ${sgn(a)} dB above 16 kHz`)
           : tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB が基準の範囲の下限（${airLo} dB）より少ない → 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB, under the reference range (${airLo} dB) → ${sgn(a)} dB above 16 kHz`) });
       }
@@ -476,7 +488,7 @@ export function trimBright(auto, m) {
   const R = dec.ballad ? HF_RANGE_BALLAD : HF_RANGE;
   return { ...out, params: p, reasons: [...auto.reasons.filter((r) => r.key !== 'hfCut'), brightReason(dec.masterHfDb, R, b.depth)] };
 }
-const DARK_MAX = 3, DARK_AIM = 1.5;
+const DARK_MAX = 3, DARK_AIM = 1.5, SRC_DARK = 1;
 
 // Kick guard (鳴動 E 「キックが痛い」, クリームソーダ E 「バスドラ少しパンチ強い」): the kick band's peak/RMS on the
 // finished master must not exceed the source's (approved masters sat at or under it: 7.1 -> 6.7). x = Session.kickExcess
