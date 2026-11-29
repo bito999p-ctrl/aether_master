@@ -46,11 +46,41 @@ export function prescribe(d) {
   // low end
   p.hpfHz = is808 ? 25 : 32;
   why('hpfHz', is808 ? tr(`ベースの最低音が低い（p10 ${bp.f0p10} Hz）→ HPF を 25 Hz まで下げて最低音を残す`, `Very low bass notes (p10 ${bp.f0p10} Hz) → HPF lowered to 25 Hz to keep them`) : tr('32 Hz 以下の不要な超低域をカット', 'Cut unneeded sub-bass below 32 Hz'));
+  // Band shares vs the majors (analyze.excessProfile). Fixed preset moves (280 Hz -1 always, +1 shelf below 90 Hz)
+  // are gone: only bands that stick out get cut, and the lows are lifted only where they are clearly thin
+  // (AIDAW excess_cuts, 2026-11-29 「帯域で決め打ちで下げるんじゃなくて、出ているところを削る」).
+  const ex = d.excess || null;
+  const bandOf = (hz) => ex && ex.bands.find((b) => hz >= b.lo && hz < b.hi);
+  const overDb = (b) => b.shareDb - b.medianDb; // > 0: above the majors' median
   p.lowHz = Math.round(d.lowPeakHz);
-  p.lowDb = movingBass || sparseDrums || dense ? 0 : 1.0;
-  why('lowDb', p.lowDb ? tr(`低域の芯（${p.lowHz} Hz）を +1 dB`, `+1 dB on the low-end core (${p.lowHz} Hz)`) : (movingBass ? tr('ベースの音程が大きく動く → 固定ベルは音ごとのムラになるので入れない', 'Bass notes move a lot → no fixed bell (it would make notes uneven)') : tr('ドラムが少ない → 低域ベルなし', 'Few drums → no low bell')));
-  p.mudHz = 280; p.mudDb = -1.0;
-  why('mudDb', tr('250〜300 Hz のこもりを常に -1 dB（マスタリングでよく使う定番の処理）', 'Always -1 dB of 250–300 Hz mud (a standard mastering move)'));
+  const coreBand = bandOf(p.lowHz), coreHeavy = !!coreBand && overDb(coreBand) >= 0;
+  p.lowDb = movingBass || sparseDrums || dense || coreHeavy ? 0 : 1.0;
+  why('lowDb', p.lowDb ? tr(`低域の芯（${p.lowHz} Hz）を +1 dB`, `+1 dB on the low-end core (${p.lowHz} Hz)`) : (movingBass ? tr('ベースの音程が大きく動く → 固定ベルは音ごとのムラになるので入れない', 'Bass notes move a lot → no fixed bell (it would make notes uneven)')
+    : coreHeavy ? tr(`低域の芯（${p.lowHz} Hz 付近）はすでに一般的な楽曲の中央値以上（${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB）→ 持ち上げない`, `The low-end core (around ${p.lowHz} Hz) is already at or above the typical median (${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB) → no lift`)
+    : tr('ドラムが少ない → 低域ベルなし', 'Few drums → no low bell')));
+  p.mudHz = 280; p.mudDb = 0;
+  // broad excess: loud-only bells on the bands above the major median + 2 dB (majors are a range, not a target),
+  // by the excess, at most -2 dB. Above 4 kHz the shelf solve and the cymbal / fizz / 11k controls already
+  // measure against typical masters, so only 20 Hz-4 kHz is handled here.
+  const broad = ex ? ex.bands.filter((b) => b.hi <= 4000 && overDb(b) - BROAD_MARGIN >= BROAD_MIN) : [];
+  const broadBells = broad.map((b) => {
+    const hz = Math.round(Math.sqrt(b.lo * b.hi)), depth = +Math.min(BROAD_CAP, overDb(b) - BROAD_MARGIN).toFixed(1);
+    return { id: `band${hz}`, label: tr(`出すぎ ${b.lo}–${b.hi} Hz`, `Excess ${b.lo}–${b.hi} Hz`), hz, q: b.lo < 60 ? 1.0 : 1.4, depth, ratio: 1.5, att: 10, rel: 150, on: true };
+  });
+  if (!ex) why('mudDb', tr('帯域バランスを測れなかった → 決め打ちの低中域カットはしない', 'Band balance could not be measured → no preset low-mid cut'));
+  else if (broadBells.length) why('band', tr(`一般的な楽曲の範囲（中央値 +${BROAD_MARGIN} dB）を超えて出ている帯域だけ、大きい瞬間に超えた分を削る: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}（ブーストはしない）`,
+    `Only bands above the typical range (median +${BROAD_MARGIN} dB) are cut, by the excess, at loud moments: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')} (no boosts)`));
+  else why('band', tr('20 Hz〜4 kHz に一般的な楽曲の範囲を超えて出ている帯域はない → 決め打ちのこもりカット（280 Hz -1 dB）はしない', 'Nothing in 20 Hz–4 kHz sticks out beyond the typical range → no preset mud cut (280 Hz -1 dB)'));
+  // section-only low-band cuts: a low band that rises > SEC_RISE dB over the song's own median for >= SEC_MIN s
+  // (2 of 3 windows) is cut there by (rise - SEC_RISE), at most SEC_CAP, never below the majors' minimum share.
+  // Automated on the timeline with SEC_FADE s crossfades (playback and export).
+  p.sections = [];
+  const secItems = ex ? sectionRises(ex.sections) : [];
+  for (const s of secItems) if (s.gainDb) p.sections.push({ loHz: s.lo, hiHz: s.hi, ranges: [[s.t0, s.t1]], gainDb: s.gainDb, fadeS: SEC_FADE });
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+  if (secItems.length) why('sections', secItems.map((s) => s.gainDb
+    ? tr(`${mmss(s.t0)}〜${mmss(s.t1)} だけ ${s.lo}–${s.hi} Hz が曲全体より ${s.riseDb} dB 大きくなる → その区間だけ ${s.gainDb} dB（前後 ${SEC_FADE} 秒でつなぐ）`, `${s.lo}–${s.hi} Hz grows ${s.riseDb} dB over the rest of the song in ${mmss(s.t0)}–${mmss(s.t1)} only → ${s.gainDb} dB there (${SEC_FADE} s crossfades)`)
+    : tr(`${mmss(s.t0)}〜${mmss(s.t1)} に ${s.lo}–${s.hi} Hz が ${s.riseDb} dB 大きくなるが、削ると一般的な楽曲の下限（${s.minDb} dB、この区間 ${s.shareDb} dB）を下回るか変化が小さい → 削らない`, `${s.lo}–${s.hi} Hz grows ${s.riseDb} dB in ${mmss(s.t0)}–${mmss(s.t1)}, but a cut would go under the typical minimum (${s.minDb} dB; here ${s.shareDb} dB) or the change is small → kept`)).join(tr('／', ' / ')));
 
   // punch (kick-band transient) and tightness (stands in for kick-keyed bass ducking)
   if (dense) {
@@ -91,8 +121,12 @@ export function prescribe(d) {
   // masters after the hat/crash control; 16 kHz stays clear of the 10 kHz band that tires the ear
   if (!ballad && !veryDark) p.airDb += AIR_LIFT;
   why('airDb', tr(`16 kHz 以上を +${p.airDb} dB（広いシェルフで落ちすぎる最上域を戻して艶を残す）`, `+${p.airDb} dB above 16 kHz (restores the top octave the broad shelf takes, keeps the sheen)`));
-  p.bassDb = is808 || dense ? 0 : 1.0;
-  why('bassDb', is808 ? tr('808 の低域はそのまま', '808 low end left as is') : dense ? tr('すでに密な音源 → 低域シェルフはそのまま', 'Already dense source → low shelf left as is') : tr('90 Hz 以下をシェルフで +1 dB（一般的なマスター並みの低域の厚み）', '+1 dB shelf below 90 Hz (typical low-end weight)'));
+  // +1 dB shelf below 90 Hz only when the lows are clearly thin (both 20-60 and 60-125 Hz under the median - margin)
+  const thin = ex && ex.bands.slice(0, 2).every((b) => overDb(b) < -BROAD_MARGIN);
+  p.bassDb = is808 || dense || !thin ? 0 : 1.0;
+  why('bassDb', is808 ? tr('808 の低域はそのまま', '808 low end left as is') : dense ? tr('すでに密な音源 → 低域シェルフはそのまま', 'Already dense source → low shelf left as is')
+    : thin ? tr(`低域が一般的な楽曲より明らかに少ない（20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB、60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB）→ 90 Hz 以下をシェルフで +1 dB`, `Lows clearly under typical masters (20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB, 60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB) → +1 dB shelf below 90 Hz`)
+    : tr('低域は一般的な楽曲の範囲内 → 低域シェルフは足さない（決め打ちの +1 dB はやめた）', 'Lows within the typical range → no low shelf (the preset +1 dB is gone)'));
 
   // dynamic bells (loud-moment only)
   const dyn = [];
@@ -115,9 +149,19 @@ export function prescribe(d) {
   const soft = ballad; // dark non-ballads get full cuts (鳴動 A/B 2026-09-28: silkier, less bite)
   // Peaks within 1/12 octave are one resonance: keep the strongest only, or two Q8 bells stack
   // (N2 2789 + 2810 Hz = up to 12 dB at 2.8 kHz; 2026-09-28).
+  // A peak on one of the song's scale pitches (±NOTE_CENTS) is a note, not a resonance: kept
+  // (クリームソーダ: 2.1 kHz = C7 in E♭; 2026-11-29 every 250 Hz-2.3 kHz peak there was a song note).
+  const NAMES = ['C', 'C#', 'D', 'E♭', 'E', 'F', 'F#', 'G', 'A♭', 'A', 'B♭', 'B'];
+  const noteOf = (hz) => { const m = 69 + 12 * Math.log2(hz / 440), r = Math.round(m); return { pc: ((r % 12) + 12) % 12, oct: Math.floor(r / 12) - 1, cents: (m - r) * 100 }; };
+  const songNote = (r) => { if (!ex) return null; const n = noteOf(r.hzExact || r.hz); return ex.scale.includes(n.pc) && Math.abs(n.cents) <= NOTE_CENTS ? n : null; };
+  const kept = [];
   const peaks = [];
-  for (const r of (d.fixedPeaks || []).filter((r) => r.promDb >= 4 && r.persist >= 0.15).sort((a, b) => b.promDb - a.promDb))
+  for (const r of (d.fixedPeaks || []).filter((r) => r.promDb >= 4 && r.persist >= 0.15).sort((a, b) => b.promDb - a.promDb)) {
+    const n = songNote(r);
+    if (n) { kept.push(`${r.hz} Hz = ${NAMES[n.pc]}${n.oct}`); continue; }
     if (!peaks.some((k) => Math.abs(Math.log2(r.hz / k.hz)) < 1 / 12)) peaks.push(r);
+  }
+  if (kept.length) why('resNote', tr(`${kept.join(' / ')} は曲のスケール（${ex.scale.map((c) => NAMES[c]).join(' ')}）の音程上 → 共振ではなく曲の音として残す`, `${kept.join(' / ')} sit on the song's scale (${ex.scale.map((c) => NAMES[c]).join(' ')}) → kept as the song's notes, not resonances`));
   peaks.sort((a, b) => a.hz - b.hz);
   peaks.forEach((r, i) => {
     const depth = +(soft ? clamp(0.5 * (r.promDb - 3), 0.5, 1.5) : clamp(r.promDb - 2.5, 1, 4)).toFixed(1);
@@ -141,7 +185,8 @@ export function prescribe(d) {
   const sibDepth = ballad || brightSource ? 0 : 1.5;
   dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
   why('deess', sibDepth ? tr('歯擦音（6〜8 kHz）を速いアタックで軽く抑える', 'Light, fast-attack control of sibilance (6–8 kHz)') : tr('明るい／暗い音源なので歯擦音処理はオフ（艶を守る）', 'Bright/dark source, so sibilance control is off (keeps the sheen)'));
-  p.dyn = dyn;
+  // broad excess bells first (the slowest, lowest bands), then the rest
+  p.dyn = [...broadBells, ...dyn];
 
   // vocals / image
   p.presenceDb = ballad ? 0 : 0.5;
@@ -171,8 +216,43 @@ export function prescribe(d) {
 
   const decisions = { bpm: +bpm.toFixed(1), is808, dense, movingBass, subBass, brightSource, veryDark, ballad, sparseDrums,
     highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +spread.toFixed(1), endAbrupt: !!d.endAbrupt, srcKickCrestDb: d.kickCrestDb ?? null,
-    srcHfDb: d.hfLoud ? +d.hfLoud.above5kDb.toFixed(1) : null };
+    srcHfDb: d.hfLoud ? +d.hfLoud.above5kDb.toFixed(1) : null,
+    bandOverDb: ex ? Object.fromEntries(ex.bands.map((b) => [`${b.lo}-${b.hi}`, +overDb(b).toFixed(1)])) : null,
+    scale: ex ? ex.scale.map((c) => NAMES[c]) : null, songNotesKept: kept, sectionRises: secItems };
   return { params: p, reasons, decisions };
+}
+
+const BROAD_MARGIN = 2, BROAD_CAP = 2, BROAD_MIN = 0.5; // cut only beyond median + 2 dB; ignore cuts under 0.5 dB
+const NOTE_CENTS = 20;
+const SEC_RISE = 2, SEC_MIN = 20, SEC_CAP = 3, SEC_FADE = 2;
+
+// Section rises from analyze.excessProfile().sections (port of excess_cuts._sections): per low band, windows whose
+// share is > SEC_RISE over the song's live median, in 2 of 3 neighbouring windows, for >= SEC_MIN s.
+// gainDb = -(rise - SEC_RISE), capped at SEC_CAP and at the room above the majors' minimum share; null = kept.
+export function sectionRises(sections, win = 5) {
+  const out = [];
+  for (const { lo, hi, minDb, share } of sections || []) {
+    const live = share.filter((v) => v != null);
+    if (live.length < 4) continue;
+    const base = pct(live, 50), nw = share.length;
+    const rise = share.map((v) => (v == null ? -99 : v - base));
+    const over = rise.map((r) => (r > SEC_RISE ? 1 : 0));
+    const flag = over.map((_, i) => (over[i - 1] || 0) + over[i] + (over[i + 1] || 0) >= 2);
+    for (let i = 0; i < nw;) {
+      if (!flag[i]) { i++; continue; }
+      let k = i;
+      while (k < nw && flag[k]) k++;
+      const t0 = i * win, t1 = k * win;
+      if (t1 - t0 >= SEC_MIN) {
+        const rs = rise.slice(i, k).filter((r) => r > -99), sh = share.slice(i, k).filter((v) => v != null);
+        const r = pct(rs, 50), s = pct(sh, 50);
+        const depth = Math.min(r - SEC_RISE, SEC_CAP, Math.max(0, s - minDb));
+        out.push({ lo, hi, t0, t1, minDb, baseDb: +base.toFixed(1), shareDb: +s.toFixed(1), riseDb: +r.toFixed(1), gainDb: depth >= BROAD_MIN ? -(+depth.toFixed(1)) : null });
+      }
+      i = k;
+    }
+  }
+  return out;
 }
 
 // 9-10 kHz match (夜響 A/B 2026-09-28, user: "match typical masters" → C: fizz 1→3 dB, shelf -0.3→-2 dB).
@@ -323,7 +403,12 @@ export const PREF_KEYS = ['bassDb', 'lowDb', 'mudDb', 'lowMidDb', 'outlineDb', '
 export function applyPrefs(params, prefs) {
   if (!prefs) return params;
   const p = structuredClone(params);
-  for (const k of PREF_KEYS) if (prefs[k] && prefs[k].n > 0) p[k] = +(p[k] + prefs[k].offset).toFixed(2);
+  for (const k of PREF_KEYS) if (prefs[k] && prefs[k].n > 0) {
+    const v = +(p[k] + prefs[k].offset).toFixed(2);
+    // offsets learned against the old preset moves (mud -1 always, bass shelf +1) only take back a move that is
+    // still there: a learned "less mud cut" never boosts 280 Hz, a learned "less low shelf" never cuts it (2026-11-29)
+    p[k] = k === 'mudDb' && prefs[k].offset > 0 ? Math.min(v, Math.max(p[k], 0)) : k === 'bassDb' && prefs[k].offset < 0 ? Math.max(v, Math.min(p[k], 0)) : v;
+  }
   const legacy = { high: 'dyn:dyn8k', fizz: 'dyn:shimmer' }; // ids before engine .10
   for (const d of p.dyn) {
     const id = d.id.replace(/\d+$/, ''), o = prefs['dyn:' + id] || prefs[legacy[id]];

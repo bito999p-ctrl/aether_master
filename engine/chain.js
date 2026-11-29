@@ -7,7 +7,8 @@ import { DynBand, Punch, Glue } from './dynamics.js';
 import { Color, Space, Stereo } from './color.js';
 import { Limiter, PeakSource } from './limiter.js';
 
-export const MAX_DYN = 10;
+export const MAX_DYN = 14;
+export const MAX_SECTIONS = 8;
 
 export const DEFAULTS = {
   inputDb: 0,
@@ -39,6 +40,9 @@ export const DEFAULTS = {
   monoHz: 100, width: 0,
   targetLufs: -10.8, ceilingDb: -1.0, limRelease: 60,
   driveDb: 0, // solved by the loudness lock
+  // section-only band cuts on the timeline (prescribe: low band rising in part of the song):
+  //   [{loHz, hiHz, ranges: [[t0, t1] s], gainDb, fadeS}] — full gain inside [t0, t1], fadeS ramps outside it
+  sections: [],
   off: {}, // modules switched off by the user: { tone, eq, dyn, punch, glue, color, stereo }
 };
 
@@ -47,7 +51,7 @@ function effective(p) {
   const o = p.off;
   if (!o) return p;
   const e = { ...p };
-  if (o.tone) Object.assign(e, { hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });
+  if (o.tone) Object.assign(e, { sections: [], hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });
   if (o.eq) Object.assign(e, { eq1Db: 0, eq2Db: 0, eq3Db: 0, eq4Db: 0 });
   if (o.dyn) e.dyn = [];
   if (o.punch) Object.assign(e, { punchDb: 0, tightDb: 0, lowGainDb: 0, punchMakeupDb: 0 });
@@ -93,6 +97,8 @@ export class MasterChain {
     this.eq = { bass: new Biquad(2), low: new Biquad(2), mud: new Biquad(2), lowMid: new Biquad(2), outline: new Biquad(2), point: new Biquad(2), high: new Biquad(2), air: new Biquad(2), top: new Biquad(2),
       u1: new Biquad(2), u2: new Biquad(2), u3: new Biquad(2), u4: new Biquad(2) };
     this.dyn = Array.from({ length: MAX_DYN }, () => new DynBand(fs));
+    this.sec = Array.from({ length: MAX_SECTIONS }, () => new SectionBand(fs));
+    this.pos = 0; // input sample position on the song timeline (section automation)
     this.punch = new Punch(fs);
     this.stereo = new Stereo(fs);
     this.glue = new Glue(fs);
@@ -136,6 +142,7 @@ export class MasterChain {
         thr: d.depth > 0 ? d.thr + p.inputDb + this.staticGainAt(d.hz) : Infinity,
         fast, sens: d.sens ?? 1, fratio: d.fratio ?? 4, frel: d.frel ?? 40, cap: d.cap ?? 8, on: true });
     }
+    for (let i = 0; i < MAX_SECTIONS; i++) this.sec[i].set((p.sections || [])[i]);
     this.punch.set({ attackDb: p.punchDb, sustainDb: p.tightDb, lowGainDb: p.lowGainDb, makeupDb: p.punchMakeupDb });
     this.stereo.set({ monoHz: p.monoHz, width: p.width, presenceDb: p.presenceDb });
     this.glue.set({ thr: p.glueThr, ratio: p.glueRatio, attack: p.glueAttack, releasePeak: p.glueRelPeak, releaseRms: p.glueRelRms });
@@ -153,6 +160,8 @@ export class MasterChain {
       if (b.bypass) continue;
       for (let i = 0; i < n; i++) { L[i] = b.tick(L[i], 0); R[i] = b.tick(R[i], 1); }
     }
+    for (const b of this.sec) if (b.on) b.process(L, R, n, this.pos);
+    this.pos += n;
     for (const d of this.dyn) d.process(L, R, n);
     this.punch.process(L, R, n);
     this.glue.process(L, R, n);
@@ -174,15 +183,49 @@ export class MasterChain {
   reset() {
     [...this.hpf, ...Object.values(this.eq)].forEach((b) => b.reset());
     this.dyn.forEach((d) => d.reset());
+    this.sec.forEach((b) => b.reset());
     [this.punch, this.stereo, this.glue, this.color, this.space, this.limiter].forEach((m) => m.reset());
   }
 }
 
+// Section-only band cut: a bell over [loHz, hiHz] whose gain follows the timeline
+// (gainDb inside the ranges, fadeS linear ramps outside them; port of chain_j range_mask).
+// Coefficients are re-designed every SEC_STEP samples; outside the ranges the band is not touched.
+const SEC_STEP = 64;
+class SectionBand {
+  constructor(fs) { this.fs = fs; this.bq = new Biquad(2); this.on = false; this.lastDb = null; }
+  set(s) {
+    this.on = !!(s && s.gainDb && s.ranges && s.ranges.length && s.hiHz > s.loHz);
+    if (!this.on) return;
+    const n = Math.log2(s.hiHz / s.loHz), w = 2 ** n;
+    this.hz = Math.sqrt(s.loHz * s.hiHz); this.q = Math.sqrt(w) / (w - 1);
+    this.gainDb = s.gainDb; this.fade = Math.max(0.01, s.fadeS ?? 2); this.ranges = s.ranges;
+    this.lastDb = null;
+  }
+  mask(t) {
+    let m = 0;
+    for (const [t0, t1] of this.ranges) m = Math.max(m, Math.min(1, Math.max(0, Math.min((t - t0 + this.fade) / this.fade, (t1 - t + this.fade) / this.fade))));
+    return m;
+  }
+  process(L, R, n, pos) {
+    const fs = this.fs, bq = this.bq;
+    for (let o = 0; o < n; o += SEC_STEP) {
+      const e = Math.min(n, o + SEC_STEP), db = this.gainDb * this.mask((pos + o + (e - o) / 2) / fs);
+      if (Math.abs(db) < 1e-3) { this.lastDb = 0; bq.reset(); continue; }
+      if (db !== this.lastDb) { bq.c = design('peaking', fs, this.hz, this.q, db); this.lastDb = db; }
+      for (let i = o; i < e; i++) { L[i] = bq.tick(L[i], 0); R[i] = bq.tick(R[i], 1); }
+    }
+  }
+  reset() { this.bq.reset(); this.lastDb = null; }
+}
+
 // Offline render of whole arrays. Returns new Float32Arrays aligned with the
 // input (latency removed). `stage`: 'full' | 'pre' (pre-limiter only).
-export function renderOffline(L0, R0, fs, params, { stage = 'full', block = 4096, onProgress } = {}) {
+// `start`: song position (samples) of L0[0], for the section automation of excerpt renders.
+export function renderOffline(L0, R0, fs, params, { stage = 'full', block = 4096, onProgress, start = 0 } = {}) {
   const chain = new MasterChain(fs);
   chain.setParams(params);
+  chain.pos = start;
   const lat = stage === 'full' ? chain.latency : Math.round(chain.color.latency);
   const N = L0.length, total = N + lat;
   const outL = new Float32Array(N), outR = new Float32Array(N);

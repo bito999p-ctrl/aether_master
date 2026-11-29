@@ -107,7 +107,10 @@ export function applyDeltas(p, deltas, sign = 1) {
       const b = p.dyn.find((x) => x.id === k.slice(4));
       if (b) setDyn(b, d);
     } else if (RANGE[k]) {
-      const nv = round(clamp(p[k] + d, RANGE[k].min, RANGE[k].max), RANGE[k].step);
+      let nv = round(clamp(p[k] + d, RANGE[k].min, RANGE[k].max), RANGE[k].step);
+      // a positive mud delta (rock / acoustic / lo-fi) means "less mud cut": it only takes back an existing cut and
+      // never boosts 280 Hz (the auto prescription no longer cuts 280 Hz by default, 2026-11-29). Undo uses `done`.
+      if (k === 'mudDb' && sign > 0 && d > 0) nv = Math.min(nv, Math.max(p[k], 0));
       done[k] = nv - p[k];
       p[k] = nv;
     }

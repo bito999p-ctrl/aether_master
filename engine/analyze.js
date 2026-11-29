@@ -226,7 +226,72 @@ export function diagnose(L, R, fs, onProgress = () => {}) {
   out.bassProfile = bassProfile(M, fs);
   // onset density in the low band (sparse drums -> gentle punch)
   out.lowOnsetRate = lowOnsetRate(M, fs);
+  // band shares vs the majors, the song's scale and per-section low bands (cut only what sticks out)
+  out.excess = excessProfile(M, fs);
   onProgress(1, 'done');
+  return out;
+}
+
+// "Cut only what sticks out" (AIDAW excess_cuts.py, 2026-11-29: 「帯域で決め打ちで下げるんじゃなくて、出ているところを削る」).
+// Hann 8192 / hop 4096 on the mid, loud 30 % of frames (40-16k power):
+// - bands: share (dB of 20-16k) per major band, compared in prescribe with the major median (+2 dB margin);
+// - scale: the 8 strongest pitch classes (chroma 100 Hz-5 kHz), so resonance detection can keep the song's notes;
+// - sections: low-band share per 5 s window minus the song's own median over live windows (RMS >= median - 8 dB).
+//   A whole-song average hides a band that grows only in part of the song (指跡: 60-125 Hz from 2:50 on).
+export const MAJOR_BANDS = [[20, 60, -6.8], [60, 125, -6.6], [125, 250, -9.6], [250, 500, -9.5], [500, 1000, -10.2],
+  [1000, 2000, -10.6], [2000, 4000, -13.9], [4000, 8000, -17.6], [8000, 16000, -21.5]];
+// lowest share the majors reach per low band: a section cut never pushes a band below it
+export const MAJOR_MIN = [[20, 60, -9.3], [60, 125, -8.2], [125, 250, -13.4], [250, 500, -11.5]];
+export const SEC_WIN_S = 5;
+export function excessProfile(M, fs) {
+  const n = 8192, hop = 4096, fft = new FFT(n), nb = n / 2 + 1, buf = new Float64Array(nb), df = fs / n;
+  const frames = Math.max(0, Math.floor((M.length - n) / hop));
+  const bin = (hz) => Math.ceil(hz / df); // first bin >= hz
+  const sum = (a, b) => { let s = 0; for (let k = bin(a); k < Math.min(nb, bin(b)); k++) s += buf[k]; return s; };
+  const NB = MAJOR_BANDS.length, NL = MAJOR_MIN.length;
+  const tot40 = new Float64Array(frames), tot20 = new Float64Array(frames), bands = new Float64Array(frames * NB);
+  const chroma = new Float64Array(frames * 12), pc = new Int8Array(nb).fill(-1);
+  for (let k = bin(100); k < nb && k * df <= 5000; k++) pc[k] = (((Math.round(69 + 12 * Math.log2(k * df / 440)) % 12) + 12) % 12);
+  for (let t = 0; t < frames; t++) {
+    fft.power(M, t * hop, buf);
+    tot40[t] = sum(40, 16000); tot20[t] = sum(20, 16000);
+    for (let j = 0; j < NB; j++) bands[t * NB + j] = sum(MAJOR_BANDS[j][0], MAJOR_BANDS[j][1]);
+    for (let k = 0; k < nb; k++) if (pc[k] >= 0) chroma[t * 12 + pc[k]] += buf[k];
+  }
+  if (!frames) return null;
+  // loud 30 %: like np.quantile(tot, 0.7) (linear interpolation)
+  const s = Float64Array.from(tot40).sort(), qi = 0.7 * (frames - 1), q0 = Math.floor(qi);
+  const thr = s[q0] + (s[Math.min(frames - 1, q0 + 1)] - s[q0]) * (qi - q0);
+  const bp = new Float64Array(NB), ch = new Float64Array(12);
+  let all = 0;
+  for (let t = 0; t < frames; t++) {
+    if (tot40[t] < thr) continue;
+    all += tot20[t];
+    for (let j = 0; j < NB; j++) bp[j] += bands[t * NB + j];
+    for (let c = 0; c < 12; c++) ch[c] += chroma[t * 12 + c];
+  }
+  const out = {
+    bands: MAJOR_BANDS.map(([lo, hi, med], j) => ({ lo, hi, shareDb: +db(bp[j] / all).toFixed(2), medianDb: med })),
+    scale: Array.from({ length: 12 }, (_, c) => c).sort((a, b) => ch[b] - ch[a]).slice(0, 8).sort((a, b) => a - b),
+    sections: [],
+  };
+  // per 5 s window: mean power of the frames that start inside it
+  const L = Math.round(SEC_WIN_S * fs), nw = Math.floor(M.length / L);
+  if (nw >= 4) {
+    const wp = new Float64Array(nw * NL), wt = new Float64Array(nw), wn = new Float64Array(nw), rms = new Float64Array(nw);
+    for (let t = 0; t < frames; t++) {
+      const w = Math.floor(t * hop / L);
+      if (w >= nw || t * hop + n > (w + 1) * L) continue;
+      wt[w] += tot20[t]; wn[w]++;
+      for (let j = 0; j < NL; j++) wp[w * NL + j] += bands[t * NB + j]; // MAJOR_MIN bands = first 4 major bands
+    }
+    for (let w = 0; w < nw; w++) { let e = 0; for (let i = w * L; i < (w + 1) * L; i++) e += M[i] * M[i]; rms[w] = 10 * Math.log10(e / L + 1e-24); }
+    const rmsMed = median(rms);
+    out.sections = MAJOR_MIN.map(([lo, hi, min], j) => ({
+      lo, hi, minDb: min,
+      share: Array.from({ length: nw }, (_, w) => wn[w] && rms[w] >= rmsMed - 8 ? +db(wp[w * NL + j] / wt[w]).toFixed(2) : null),
+    }));
+  }
   return out;
 }
 
@@ -255,7 +320,10 @@ function fixedPeaks(spec, tot, loud, freqs, maxBin) {
       for (let j = lo(k); j <= hi(k); j++) row[j] = db(spec[t * w + j]);
       if (row[k] - nbhd(row, k) >= 6) c++;
     }
-    return { hz: Math.round(freqs[k]), promDb: +prom[k].toFixed(1), persist: +(c / Math.max(1, loud.length)).toFixed(2) };
+    // parabolic peak (log power) for the exact pitch: a 10.8 Hz bin is ~9 cents at 2 kHz, too coarse to tell a note
+    const a = ltd[k - 1], b = ltd[k], e = ltd[k + 1], den = a - 2 * b + e;
+    const hzExact = freqs[k] + (den !== 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - e) / den)) : 0) * df;
+    return { hz: Math.round(freqs[k]), hzExact: +hzExact.toFixed(1), promDb: +prom[k].toFixed(1), persist: +(c / Math.max(1, loud.length)).toFixed(2) };
   });
 }
 

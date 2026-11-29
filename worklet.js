@@ -43,6 +43,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       const k = this.pos + i;
       bl[i] = k < N ? L[k] : 0; br[i] = k < N ? R[k] : 0;
     }
+    this.chain.pos = this.pos; // timeline for the section automation (seek / loop safe)
     this.chain.process(bl, br, n); // always run so switching back is seamless
     if (this.bypass) {
       const lat = this.chain.latency, g = this.bypassGain;

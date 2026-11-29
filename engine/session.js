@@ -211,7 +211,7 @@ export class Session {
     const L = new Float32Array(len), R = new Float32Array(len);
     let o = 0;
     for (const { s0, s, e } of spans) {
-      const r = renderOffline(this.L.subarray(s0, e), this.R.subarray(s0, e), this.fs, params, { stage: 'pre' });
+      const r = renderOffline(this.L.subarray(s0, e), this.R.subarray(s0, e), this.fs, params, { stage: 'pre', start: s0 });
       L.set(r.L.subarray(s - s0), o); R.set(r.R.subarray(s - s0), o); o += e - s;
     }
     return { L, R };
