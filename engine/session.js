@@ -5,7 +5,7 @@ import { renderOffline, renderLimiter, boostAt } from './chain.js';
 import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, abruptEnd } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, tameKick, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
+import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -36,6 +36,7 @@ export class Session {
     const step = (next) => { const changed = next.params !== auto.params; auto = next; if (changed) p = solve(); };
     step(tameAir(auto, this.airExcess(p)));
     step(liftHigh(auto, this.masterHf(p), this.diag.loudSpec, this.diag.hfLoud && this.diag.hfLoud.above12kDb));
+    if (auto.decisions.brightAimDb != null) step(trimBright(auto, this.masterHf(p)));
     step(tameKick(auto, this.kickExcess(p)));
     return { auto, params: p };
   }

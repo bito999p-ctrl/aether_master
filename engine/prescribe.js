@@ -53,10 +53,13 @@ export function prescribe(d) {
   const bandOf = (hz) => ex && ex.bands.find((b) => hz >= b.lo && hz < b.hi);
   const overDb = (b) => b.shareDb - b.medianDb; // > 0: above the majors' median
   p.lowHz = Math.round(d.lowPeakHz);
-  const coreBand = bandOf(p.lowHz), coreHeavy = !!coreBand && overDb(coreBand) >= 0;
-  p.lowDb = movingBass || sparseDrums || dense || coreHeavy ? 0 : 1.0;
-  why('lowDb', p.lowDb ? tr(`低域の芯（${p.lowHz} Hz）を +1 dB`, `+1 dB on the low-end core (${p.lowHz} Hz)`) : (movingBass ? tr('ベースの音程が大きく動く → 固定ベルは音ごとのムラになるので入れない', 'Bass notes move a lot → no fixed bell (it would make notes uneven)')
-    : coreHeavy ? tr(`低域の芯（${p.lowHz} Hz 付近）はすでに一般的な楽曲の中央値以上（${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB）→ 持ち上げない`, `The low-end core (around ${p.lowHz} Hz) is already at or above the typical median (${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB) → no lift`)
+  const coreBand = bandOf(p.lowHz), coreOver = coreBand ? overDb(coreBand) : 0, coreHeavy = !!coreBand && coreOver >= -BROAD_MARGIN;
+  // lift the core only where it is clearly thin (under median - margin), by the deficit, at most +1 dB
+  const coreLift = coreBand ? +Math.min(1, -coreOver - BROAD_MARGIN).toFixed(1) : 0;
+  p.lowDb = movingBass || sparseDrums || dense || coreHeavy || coreLift < 0.2 ? 0 : coreLift;
+  why('lowDb', p.lowDb ? tr(`低域の芯（${p.lowHz} Hz 付近）が一般的な楽曲より ${(-coreOver).toFixed(1)} dB 少ない → +${p.lowDb} dB`, `The low-end core (around ${p.lowHz} Hz) is ${(-coreOver).toFixed(1)} dB under typical masters → +${p.lowDb} dB`)
+    : !coreBand && !movingBass && !sparseDrums ? tr('低域の帯域バランスを測れなかった → 低域ベルなし', 'Low band balance could not be measured → no low bell') : (movingBass ? tr('ベースの音程が大きく動く → 固定ベルは音ごとのムラになるので入れない', 'Bass notes move a lot → no fixed bell (it would make notes uneven)')
+    : coreHeavy ? tr(`低域の芯（${p.lowHz} Hz 付近）は一般的な楽曲の範囲内（中央値比 ${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB）→ 持ち上げない`, `The low-end core (around ${p.lowHz} Hz) is within the typical range (vs median ${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB) → no lift`)
     : tr('ドラムが少ない → 低域ベルなし', 'Few drums → no low bell')));
   p.mudHz = 280; p.mudDb = 0;
   // broad excess: loud-only bells on the bands above the major median + 2 dB (majors are a range, not a target),
@@ -97,30 +100,10 @@ export function prescribe(d) {
     why('punchDb', tr('150 Hz 以下だけアタックを強調（スネア・シンバルは硬くしない）＋余韻を少し締めてキックを前に', 'Attack boosted below 150 Hz only (snare and cymbals stay soft) + slightly tighter tails to bring the kick forward'));
   }
 
-  // highs: solve the broad 4.3 kHz shelf so the loud parts' >5 kHz share lands on the typical-master
-  // median (6 reference tracks, 2026-09-28: -16.9 dB; their 9-10 kHz follows at ~12.5 dB below). Predicted
-  // from the loud-frame spectrum; HF_OFFSET is what the loud-only bells / colour / limiter add
-  // on top (fitted on renders). Ballads keep their approved darker balance (白夜); dark non-ballads are brought up to the target.
-  p.highHz = 4300;
-  p.airDb = 2.0; // 16 kHz shelf: puts back the top octave the broad shelf takes
-  const hf = d.hfLoud;
-  if (ballad || !hf || !d.loudSpec) {
-    p.highShelfDb = veryDark ? -3.0 : -4.5;
-    why('highShelfDb', ballad ? tr('バラード → 4.3 kHz 以上は控えめに（空気感は残す）', 'Ballad → gentle cut above 4.3 kHz (air kept)') : veryDark ? tr('暗めの音源 → 4.3 kHz 以上を -3 dB だけ（空気感は残す）', 'Dark source → only -3 dB above 4.3 kHz (air kept)') : tr('4.3 kHz 以上をなだらかに -4.5 dB', 'Gentle -4.5 dB above 4.3 kHz'));
-  } else {
-    const at = (g) => hf.above5kDb + hfShift(d.loudSpec, p.highHz, g, p.airDb) + HF_OFFSET;
-    // brighten at most +4 dB (more would lift MP3 artefacts); very dark songs stay dark: +1 dB at most
-    // (鳴動 A/B 2026-09-28: +4 dB lifted 12-16 kHz 2 dB over the source and bit)
-    let lo = -8, hi = veryDark ? 1 : 4;
-    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (at(m) > HF_TARGET) hi = m; else lo = m; }
-    p.highShelfDb = +((lo + hi) / 2).toFixed(1);
-    why('highShelfDb', tr(`大きい場面の 5 kHz 以上の比率 ${hf.above5kDb.toFixed(1)} dB（9〜10 kHz ${hf.band9kDb.toFixed(1)} dB）→ 一般的な楽曲の中央値 ${HF_TARGET} dB に合わせて 4.3 kHz 以上を ${p.highShelfDb > 0 ? '+' : ''}${p.highShelfDb} dB`, `Share above 5 kHz in loud parts ${hf.above5kDb.toFixed(1)} dB (9–10 kHz ${hf.band9kDb.toFixed(1)} dB) → ${p.highShelfDb > 0 ? '+' : ''}${p.highShelfDb} dB above 4.3 kHz to match the typical median of ${HF_TARGET} dB`));
-  }
-  if (p.highShelfDb > -2) p.airDb = 1.0;
-  // a little more air on non-dark, non-ballad songs: cymbal moments read ~2 dB darker than typical
-  // masters after the hat/crash control; 16 kHz stays clear of the 10 kHz band that tires the ear
-  if (!ballad && !veryDark) p.airDb += AIR_LIFT;
-  why('airDb', tr(`16 kHz 以上を +${p.airDb} dB（広いシェルフで落ちすぎる最上域を戻して艶を残す）`, `+${p.airDb} dB above 16 kHz (restores the top octave the broad shelf takes, keeps the sheen)`));
+  // highs: no static shelf on the source. The finished master's loud-part >5 kHz / >12 kHz shares are checked
+  // against the range of the user's approved masters (liftHigh): above it a loud-only broad bell ('bright') cuts
+  // the excess, below it (or far darker than the source) the shelf / air shelf lift the deficit. In range: nothing.
+  p.highHz = 4300; p.highShelfDb = 0; p.airDb = 0;
   // +1 dB shelf below 90 Hz only when the lows are clearly thin (both 20-60 and 60-125 Hz under the median - margin)
   const thin = ex && ex.bands.slice(0, 2).every((b) => overDb(b) < -BROAD_MARGIN);
   p.bassDb = is808 || dense || !thin ? 0 : 1.0;
@@ -182,6 +165,8 @@ export function prescribe(d) {
   else why('fizz', tr('バラード → シャリシャリ処理なし', 'Ballad → no fizz control'));
   const sibDepth = ballad || brightSource ? 0 : 1.5;
   dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
+  // over-bright highs: depth set by liftHigh from the master's loud >5 kHz share; starts off
+  dyn.push({ id: 'bright', label: tr('明るすぎる高域を抑える (7k)', 'Over-bright highs (7k)'), hz: 7000, q: 0.5, depth: 0, ratio: 1.5, att: 10, rel: 250, on: false });
   why('deess', sibDepth ? tr('歯擦音（6〜8 kHz）を速いアタックで軽く抑える', 'Light, fast-attack control of sibilance (6–8 kHz)') : tr('明るい／暗い音源なので歯擦音処理はオフ（艶を守る）', 'Bright/dark source, so sibilance control is off (keeps the sheen)'));
   // broad excess bells first (the slowest, lowest bands), then the rest
   p.dyn = [...broadBells, ...dyn];
@@ -290,11 +275,10 @@ export function tameAir(auto, x) {
   const fz = p.dyn.find((y) => y.id === 'fizz');
   if (fz) {
     fz.depth = +Math.max(HF_FLOOR, air ? Math.min(3, spike ? 3 : e) : 0).toFixed(1); fz.on = true;
-    if (air && share) p.highShelfDb = +Math.max(-8, p.highShelfDb - 0.3 * e).toFixed(1);
     const why = [share && tr(`9〜10 kHz の量が一般的な楽曲の上限より ${e.toFixed(1)} dB 多い`, `9–10 kHz level ${e.toFixed(1)} dB above the upper end of typical masters`),
       spike && tr(`9〜10 kHz の瞬間的な突き出しが一般的な楽曲の上限より ${k.toFixed(1)} dB 強い`, `9–10 kHz spikes ${k.toFixed(1)} dB above the upper end of typical masters`)].filter(Boolean).join(tr('／', ' / '));
     reasons.push({ key: 'fizz', text: air
-      ? why + tr(` → シャリシャリ抑えを ${fz.depth} dB${share ? `、4.3 kHz 以上を ${p.highShelfDb} dB` : ''} に（大きい瞬間だけ）`, ` → fizz control ${fz.depth} dB${share ? `, ${p.highShelfDb} dB above 4.3 kHz` : ''} (loud moments only)`)
+      ? why + tr(` → シャリシャリ抑えを ${fz.depth} dB に（大きい瞬間だけ）`, ` → fizz control ${fz.depth} dB (loud moments only)`)
       : tr(`9〜10 kHz の量も突き出しも一般的な楽曲の範囲内 → シャリシャリ抑えは最小の ${fz.depth} dB だけ（大きい瞬間だけ）`, `9–10 kHz level and spikes within the typical range → fizz control only ${fz.depth} dB (loud moments only)`) });
   }
   const hi = p.dyn.find((y) => y.id === 'high');
@@ -325,47 +309,101 @@ export function tameAir(auto, x) {
   return { ...out, params: p, reasons };
 }
 
-// Over-cut highs (2026-09-29, user: raising the broad shelf after the resonance cuts brings the outline back
-// without harshness): the shelf is solved on the source, but the resonance / fizz / crash / hat / 11k bells
-// then take 0-2.3 dB more off the loud parts (E1 -19.2, YK -19.1 vs -16.9). Measured on the finished master
-// (m = Session.masterHf) and the shelf raised by what is missing, at most HF_LIFT_MAX. Only raises; ballads
-// and dark songs keep theirs.
-// The top octave carries Suno's codec swirl (シュワシュワ): E1 .12 put >12 kHz 2.4 dB over the source and the
-// user heard it. So after a lift a 12 kHz shelf (top12Db) takes >12 kHz back to the source (srcTopDb); the 16 kHz air
-// shelf alone only fixed 16-20 kHz (12-16 kHz stayed +1.8 dB).
-export const HF_LIFT_MAX = 2.5;
+// Highs by range (2026-11-29, 「出すぎた分だけ」): no static shelf on the source. Measured on the finished master
+// (m = Session.masterHf, every bell in) against the loud-part shares of the user's 34 approved masters (p10..p90;
+// ballads have their own, darker range):
+// - >5 kHz over the range: the loud-only 'bright' bell (7 kHz, Q 0.5) takes the excess (trimBright refits it once);
+// - under the range, or DARK_MAX dB darker than the source: the 4.3 kHz shelf lifts the deficit (at most HF_LIFT_MAX).
+//   Ballads / very dark songs keep their character: only taken back to DARK_AIM under the source;
+// - >12 kHz under its range: the 16 kHz air shelf (at most AIR_MAX);
+// - the top octave carries Suno's codec swirl (シュワシュワ, E1 .12): after a lift a 12 kHz shelf (top12Db) keeps
+//   >12 kHz under the source.
+export const HF_RANGE = { lo: -22.9, hi: -15.1 }, HF_RANGE_BALLAD = { lo: -28.6, hi: -19.4 };
+export const AIR_LO = -30.5, AIR_LO_BALLAD = -36.3;
+export const HF_LIFT_MAX = 4, BRIGHT_MAX = 4, BRIGHT_EFF = 0.7, AIR_MAX = 2;
+const sgn = (v) => `${v > 0 ? '+' : ''}${(+v).toFixed(1)}`;
+const brightReason = (hf, R, depth) => ({ key: 'hfCut', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が承認済みマスターの範囲（${R.lo}〜${R.hi} dB）より ${(hf - R.hi).toFixed(1)} dB 多い → 7 kHz 付近を大きい瞬間だけ ${depth} dB 抑える`,
+  `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, ${(hf - R.hi).toFixed(1)} dB over the approved masters' range (${R.lo} to ${R.hi} dB) → ${depth} dB around 7 kHz at loud moments only`) });
 export function liftHigh(auto, m, spec, srcTopDb) {
   const dec = auto.decisions || {};
-  // ballads and dark songs keep their darker balance, but never end up DARK_MAX dB darker than the source
-  // (Dreading Haziness / 微茫 E / 閉じた栞: the user asked for the top back each time): lift to DARK_AIM under the source
-  const keepDark = dec.ballad || dec.veryDark, src = dec.srcHfDb;
-  const darkGap = src != null ? src - m.above5kDb : 0;
-  const dark = keepDark && darkGap >= DARK_MAX;
-  const miss = dark ? darkGap - DARK_AIM : HF_TARGET - m.above5kDb;
-  const out = { ...auto, decisions: { ...dec, masterHfDb: +m.above5kDb.toFixed(1) } };
-  if (miss < 0.3 || (keepDark && !dark) || !spec) return out;
-  const p = structuredClone(auto.params), g0 = p.highShelfDb, a0 = p.airDb;
-  const d0 = hfShift(spec, p.highHz, g0, a0);
-  let lo = g0, hi = Math.min(4, g0 + HF_LIFT_MAX);
-  for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (hfShift(spec, p.highHz, x, a0) - d0 > miss) hi = x; else lo = x; }
-  p.highShelfDb = +((lo + hi) / 2).toFixed(1);
-  if (p.highShelfDb - g0 < 0.2) return out;
-  const t0 = hfShift(spec, p.highHz, g0, a0, 12000);
-  const top = (t) => m.above12kDb + hfShift(spec, p.highHz, p.highShelfDb, a0, 12000, t) - t0;
-  // aim 0.5 dB under the source: the static prediction misses the master by ~0.4 dB (E1: >12k -25.6 vs -25.95)
-  const aim = srcTopDb - 0.5;
-  if (srcTopDb != null && m.above12kDb != null && top(0) > aim) {
-    let lo2 = TOP_MIN, hi2 = 0;
-    for (let i = 0; i < 30; i++) { const x = (lo2 + hi2) / 2; if (top(x) > aim) hi2 = x; else lo2 = x; }
-    p.top12Db = +lo2.toFixed(1);
+  const R = dec.ballad ? HF_RANGE_BALLAD : HF_RANGE, airLo = dec.ballad ? AIR_LO_BALLAD : AIR_LO;
+  const keepDark = dec.ballad || dec.veryDark, src = dec.srcHfDb, hf = m.above5kDb;
+  const out = { ...auto, decisions: { ...dec, masterHfDb: +hf.toFixed(1), masterTopDb: m.above12kDb != null ? +m.above12kDb.toFixed(1) : null } };
+  if (!spec) return out;
+  const p = structuredClone(auto.params), reasons = [...auto.reasons], g0 = p.highShelfDb, a0 = p.airDb;
+  let changed = false;
+  const b = p.dyn.find((y) => y.id === 'bright');
+  if (hf > R.hi + 0.3 && b) {
+    const need = (hf - R.hi) / BRIGHT_EFF;
+    let lo = 0, hi = BRIGHT_MAX;
+    for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (-bellShift(spec, b.hz, b.q, x) > need) hi = x; else lo = x; }
+    b.depth = +hi.toFixed(1); b.on = true; changed = true;
+    out.decisions.brightAimDb = R.hi;
+    reasons.push(brightReason(hf, R, b.depth));
+  } else {
+    const darkGap = src != null ? src - hf : 0, ref = src != null ? Math.min(src, R.hi) : R.hi;
+    let aim = null;
+    if (keepDark) { if (darkGap >= DARK_MAX) aim = src - DARK_AIM; }
+    else if (hf < Math.max(R.lo, ref - DARK_MAX)) aim = Math.max(R.lo, ref - DARK_AIM);
+    if (aim != null && aim - hf >= 0.3) {
+      const miss = aim - hf, d0 = hfShift(spec, p.highHz, g0, a0);
+      let lo = g0, hi = g0 + HF_LIFT_MAX;
+      for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (hfShift(spec, p.highHz, x, a0) - d0 > miss) hi = x; else lo = x; }
+      const g = +((lo + hi) / 2).toFixed(1);
+      if (g - g0 >= 0.2) {
+        p.highShelfDb = g; changed = true;
+        reasons.push({ key: 'hfLift', text: hf < R.lo && !keepDark
+          ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が承認済みマスターの範囲の下限（${R.lo} dB）より暗い → 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the approved masters' range (${R.lo} dB) → ${sgn(g)} dB above 4.3 kHz`)
+          : tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${hf.toFixed(1)} dB、音源 ${src} dB）→ 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${darkGap.toFixed(1)} dB darker than the source (${hf.toFixed(1)} vs ${src} dB) → ${sgn(g)} dB above 4.3 kHz`) });
+      }
+    }
+    if (!changed && keepDark) reasons.push({ key: 'highShelfDb', text: tr(`バラード・暗めの曲で、大きい場面の 5 kHz 以上（${hf.toFixed(1)} dB）は元の音源（${src ?? '?'} dB）より ${DARK_MAX} dB 以上暗くなっていない → 高域シェルフなし（曲の暗さを残す）`, `Ballad / dark song: the loud parts above 5 kHz (${hf.toFixed(1)} dB) are not ${DARK_MAX} dB darker than the source (${src ?? '?'} dB) → no high shelf (keeps its dark character)`) });
+    else if (!changed) reasons.push({ key: 'highShelfDb', text: tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB は承認済みマスターの範囲内（${R.lo}〜${R.hi} dB）→ 高域シェルフなし`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB within the approved masters' range (${R.lo} to ${R.hi} dB) → no high shelf`) });
   }
-  const airTxt = p.top12Db < 0 ? tr(`。12 kHz 以上が元の音源を超えないよう 12 kHz 以上を ${p.top12Db} dB（音源のシュワシュワを持ち上げない）`, `; ${p.top12Db} dB above 12 kHz so the top octave stays at the source (doesn't lift the codec swirl)`) : '';
-  const reasons = [...auto.reasons, { key: 'hfLift', text: (dark ? tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${m.above5kDb.toFixed(1)} dB、音源 ${src} dB）→ 暗めの曲でも暗くしすぎないよう 4.3 kHz 以上を ${g0} → ${p.highShelfDb} dB`,
-    `The loud parts' >5 kHz share is ${darkGap.toFixed(1)} dB darker than the source (${m.above5kDb.toFixed(1)} vs ${src} dB) → shelf above 4.3 kHz ${g0} → ${p.highShelfDb} dB so a dark song doesn't end up duller than its source`) : tr(`共振・シンバル抑えのあと大きい場面の 5 kHz 以上が ${m.above5kDb.toFixed(1)} dB（目標 ${HF_TARGET} dB）→ 削りすぎた分を戻して 4.3 kHz 以上を ${g0} → ${p.highShelfDb} dB（音の輪郭）`,
-    `After the resonance / cymbal control the loud parts' >5 kHz share is ${m.above5kDb.toFixed(1)} dB (target ${HF_TARGET} dB) → shelf above 4.3 kHz ${g0} → ${p.highShelfDb} dB to restore the outline`)) + airTxt }];
-  return { ...out, params: p, reasons };
+  if (m.above12kDb != null) {
+    const t0 = hfShift(spec, p.highHz, g0, a0, 12000);
+    const top = (a, t) => m.above12kDb + hfShift(spec, p.highHz, p.highShelfDb, a, 12000, t) - t0;
+    const t1 = top(a0, 0);
+    // dark songs / ballads: only against their own source, like the >5 kHz lift
+    const darkTop = keepDark && srcTopDb != null, airAim = darkTop ? srcTopDb - DARK_AIM : airLo;
+    if (darkTop ? t1 < srcTopDb - DARK_MAX : t1 < airLo - 0.3) {
+      let lo = a0, hi = a0 + AIR_MAX;
+      for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (top(x, 0) > airAim) hi = x; else lo = x; }
+      const a = +((lo + hi) / 2).toFixed(1);
+      if (a - a0 >= 0.2) {
+        p.airDb = a; changed = true;
+        reasons.push({ key: 'airDb', text: darkTop
+          ? tr(`大きい場面の 12 kHz 以上が元の音源より ${(srcTopDb - t1).toFixed(1)} dB 暗い（${t1.toFixed(1)} dB、音源 ${srcTopDb.toFixed(1)} dB）→ 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${(srcTopDb - t1).toFixed(1)} dB darker than the source (${t1.toFixed(1)} vs ${srcTopDb.toFixed(1)} dB) → ${sgn(a)} dB above 16 kHz`)
+          : tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB が承認済みマスターの範囲の下限（${airLo} dB）より少ない → 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB, under the approved masters' range (${airLo} dB) → ${sgn(a)} dB above 16 kHz`) });
+      }
+    } else if (srcTopDb != null && p.highShelfDb > g0 && t1 > srcTopDb - 0.5) {
+      // aim 0.5 dB under the source: the static prediction misses the master by ~0.4 dB (E1: >12k -25.6 vs -25.95)
+      let lo = TOP_MIN, hi = 0;
+      for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (top(p.airDb, x) > srcTopDb - 0.5) hi = x; else lo = x; }
+      p.top12Db = +lo.toFixed(1); changed = true;
+      reasons.push({ key: 'top12Db', text: tr(`高域を上げると 12 kHz 以上が元の音源を超える → 12 kHz 以上を ${p.top12Db} dB（音源のシュワシュワを持ち上げない）`, `The lift would put >12 kHz over the source → ${p.top12Db} dB above 12 kHz (doesn't lift the codec swirl)`) });
+    }
+    if (p.airDb === a0 && darkTop) reasons.push({ key: 'airDb', text: tr(`バラード・暗めの曲で、大きい場面の 12 kHz 以上（${t1.toFixed(1)} dB）は元の音源（${srcTopDb.toFixed(1)} dB）より ${DARK_MAX} dB 以上暗くなっていない → エアーなし`, `Ballad / dark song: the loud parts above 12 kHz (${t1.toFixed(1)} dB) are not ${DARK_MAX} dB darker than the source (${srcTopDb.toFixed(1)} dB) → no air shelf`) });
+    else if (p.airDb === a0) reasons.push({ key: 'airDb', text: tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB は承認済みマスターの範囲内（下限 ${airLo} dB）→ エアーなし`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB within the approved masters' range (low end ${airLo} dB) → no air shelf`) });
+  }
+  return changed ? { ...out, params: p, reasons } : { ...out, reasons };
 }
-const TOP_MIN = -4;
+
+// One refit of the bright bell on the master (its loud-only effect is not a static share shift):
+// depth scaled by what is still over the aim / what the first depth achieved.
+export function trimBright(auto, m) {
+  const dec = auto.decisions || {};
+  const b0 = auto.params.dyn.find((y) => y.id === 'bright');
+  const hf = m.above5kDb, out = { ...auto, decisions: { ...dec, brightHfDb: +hf.toFixed(1) } };
+  if (!b0 || !b0.on || dec.brightAimDb == null) return out;
+  const got = dec.masterHfDb - hf, want = dec.masterHfDb - dec.brightAimDb;
+  if (got < 0.1 || Math.abs(hf - dec.brightAimDb) < 0.3) return out;
+  const p = structuredClone(auto.params), b = p.dyn.find((y) => y.id === 'bright');
+  b.depth = +Math.min(BRIGHT_MAX, b0.depth * want / got).toFixed(1);
+  if (Math.abs(b.depth - b0.depth) < 0.2) return out;
+  const R = dec.ballad ? HF_RANGE_BALLAD : HF_RANGE;
+  return { ...out, params: p, reasons: [...auto.reasons.filter((r) => r.key !== 'hfCut'), brightReason(dec.masterHfDb, R, b.depth)] };
+}
 const DARK_MAX = 3, DARK_AIM = 1.5;
 
 // Kick guard (鳴動 E 「キックが痛い」, クリームソーダ E 「バスドラ少しパンチ強い」): the kick band's peak/RMS on the
@@ -383,9 +421,6 @@ export function tameKick(auto, x) {
     `The kick hits ${x.toFixed(1)} dB harder than in the source → attack boost ${p0} → ${p.punchDb} dB so it doesn't hurt`) }] };
 }
 
-const HF_TARGET = -16.9;
-const AIR_LIFT = 0.75;
-const HF_OFFSET = -1.25; // renders land ~1.25 dB darker than the static prediction (fit on 5 v2 renders)
 
 // Change (dB) in the >cut (default 5 kHz) share of a loud-frame spectrum when the high shelf (Q 0.45) is set
 // to g dB and the 16 kHz air shelf to air dB.
@@ -401,6 +436,21 @@ function hfShift(spec, hz, g, air, cut = 5000, top = 0) {
     return 10 * Math.log10(hi / all);
   };
   return share(true) - share(false);
+}
+// Change (dB) in the >cut share when a DynBand-style bell (1 + (g-1)·bandpass) sits at depth dB, statically.
+function bellShift(spec, hz, q, depth, cut = 5000) {
+  const fs = 44100, c = design('bandpass', fs, hz, q), g = 10 ** (-depth / 20);
+  let a0 = 0, h0 = 0, a1 = 0, h1 = 0;
+  spec.hz.forEach((f, i) => {
+    const e = 10 ** (spec.db[i] / 10), [r, im] = resp(c, f, fs), x = 1 + (g - 1) * r, y = (g - 1) * im, e1 = e * (x * x + y * y);
+    a0 += e; a1 += e1; if (f >= cut) { h0 += e; h1 += e1; }
+  });
+  return 10 * Math.log10(h1 / a1) - 10 * Math.log10(h0 / a0);
+}
+function resp(c, f, fs) {
+  const w = 2 * Math.PI * f / fs, cs = Math.cos(w), sn = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  const nr = c.b0 + c.b1 * cs + c.b2 * c2, ni = -(c.b1 * sn + c.b2 * s2), dr = 1 + c.a1 * cs + c.a2 * c2, di = -(c.a1 * sn + c.a2 * s2), dd = dr * dr + di * di;
+  return [(nr * dr + ni * di) / dd, (ni * dr - nr * di) / dd];
 }
 function mag2(c, f, fs) {
   const w = 2 * Math.PI * f / fs, cs = Math.cos(w), sn = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
