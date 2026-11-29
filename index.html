@@ -360,11 +360,16 @@
     #time { display: none; }
     .brand { font-size: 11px; letter-spacing: .1em; }
   }
-  @media (max-width: 400px) { /* narrow phones: seek bar gets its own row */
-    .transport { flex-wrap: wrap; row-gap: 4px; }
+  @media (max-width: 760px) { /* phones: seek bar gets its own full-width row; progress lives in the toast */
+    .transport { flex-wrap: wrap; row-gap: 6px; }
     .lock { margin-left: auto; }
-    #pos { order: 5; flex: 1 1 100%; }
-    #solving { order: 4; }
+    #time { display: inline; order: 3; font-size: 11px; }
+    #pos { order: 5; flex: 1 1 100%; min-width: 0; height: 32px; }
+    #pos::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; }
+    #pos::-moz-range-track, #pos::-moz-range-progress { height: 8px; border-radius: 4px; }
+    #pos::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -7px; }
+    #pos::-moz-range-thumb { width: 22px; height: 22px; }
+    #solving { display: none; }
   }
   body.busy #main, body.busy #viz, body.busy #expGroup, body.busy #pos { opacity: .35; pointer-events: none; }
   /* processing toast (bottom-left): shows while the worker is busy */
