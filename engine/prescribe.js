@@ -153,13 +153,17 @@ export function prescribe(d) {
     //   3 dB (1.5 for bright sources) at 8 kHz with a 200 ms release holds through the ring (YK/E1 A/B 2026-09-29
     //   chose 4; eased to 3 with AIR_LIFT in .11, A/B 2026-09-29: .10 read darker than typical masters);
     // - hat (added by tameAir, after the master measurement): each hit that jumps 1 dB over the
-    //   10 kHz band's average gets up to 6 dB for ~40 ms, quiet hats included.
+    //   10 kHz band's average gets up to its cap, let go over ~300 ms, quiet hats included.
     // depth set by tameAir from the master's crash peaks (CRASH_CAP); starts off so the measurement sees the song as is
   // Timing (2026-11-30, Awaken Revolution 「シュワシュワ」): att 5 / rel 200 made the bell follow each cymbal swell, so the
   // 8-12 kHz level wobbled 5 ms to 5 ms (sd vs the source on the loud 30 %: 0.70 dB, 0.48 with the bells off). Release
   // only is slowed (8k 400 ms, 9.5k 250 ms; attack kept): 0.66 there, no harshness cap worse on 10 songs. Slower attacks
   // (10 ms) gave 0.64 but let hi-hat hits up to -12.1 dB (cap -12); the 11k top bell stays 2 / 80 (slowed, its surge
   // went over TOP_CAP on 3 of 10 songs). The calibrated threshold keeps the depth.
+  // Second pass (11-30.5, same song at 2:27, swish still heard on the master only): the hat stage's 40 ms release
+  // dipped 10 kHz on every hit, and the 9.5k fizz bell's 2 ms attack grabbed each hit. Hat frel 40 -> 300 ms and fizz
+  // att 2 -> 5 ms: 2:20-2:35 wobble 0.52 -> 0.25 dB, loud 30 % 0.66 -> 0.56; hat peaks stay under HAT_CAP on 10 songs
+  // (worst loop_demo -12.3), crest / crash / top within +0.8 dB of before, none over a cap it was under.
     dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 400, on: false });
   }
   // fixed narrow peaks 2-5 kHz (Suno's ~2.1/2.2/2.35/2.5 and 3.5-3.7 kHz): cut the excess over
@@ -202,7 +206,7 @@ export function prescribe(d) {
   // Suno fizz: metallic hash centred around 9-10 kHz (cymbals / vocal air). Narrow and loud-only,
   // so the top keeps its sheen the rest of the time; deepened by the master measurement (tameAir).
   // depth set by tameAir from the master's 9-10 kHz share / spikes (was a fixed 1 dB, 2 dB on bright sources)
-  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 2, rel: 250, on: false });
+  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 5, rel: 250, on: false });
   const sibDepth = ballad || brightSource ? 0 : 1.5;
   dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
   // over-bright highs: depth set by liftHigh from the master's loud >5 kHz share; starts off
@@ -372,9 +376,9 @@ export function tameAir(auto, x) {
   if (hx > 0) {
     const cap = +Math.min(HAT_MAX, Math.max(1, hx)).toFixed(1);
     p.dyn.push({ id: 'hat', label: tr('ハイハット抑え (10k)', 'Hi-hat control (10k)'), hz: 10000, q: 0.8, depth: 0, ratio: 1.5, att: 5, rel: 200,
-      fast: 6, sens: 1, fratio: 4, frel: 40, cap, on: true });
-    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が基準（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに 10 kHz 付近を最大 ${cap} dB・約 40 ms 抑える`,
-      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the reference range (${HAT_CAP} dB) → up to ${cap} dB for about 40 ms per hit around 10 kHz`) });
+      fast: 6, sens: 1, fratio: 4, frel: 300, cap, on: true });
+    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が基準（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに 10 kHz 付近を最大 ${cap} dB 抑え、約 0.3 秒かけて戻す`,
+      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the reference range (${HAT_CAP} dB) → up to ${cap} dB per hit around 10 kHz, let go over about 0.3 s`) });
   } else reasons.push({ key: 'hat', text: tr(`ハイハットの一打（${hpk} dB）は基準内（${HAT_CAP} dB）→ ハイハット抑えなし`, `Hi-hat hits (${hpk} dB) within the reference range (${HAT_CAP} dB) → no hi-hat control`) });
   return { ...out, params: p, reasons };
 }
