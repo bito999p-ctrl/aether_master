@@ -77,6 +77,9 @@ export function recommend(diag, dec) {
   if (dec.highGrowthDb >= 6) r.push({ fix: 'harsh', why: tr('サビで高い音が急に強くなる曲です。大きめの音量で聴くと耳に痛くなりやすい', 'The highs jump up in the chorus. At higher volume this easily hurts') });
   else if (resShare >= 0.5) r.push({ fix: 'harsh', why: tr('耳につくキンとした響き（2〜5 kHz）が鳴り続けています', 'A piercing ring (2–5 kHz) keeps sounding') });
   if (dec.brightSource) r.push({ fix: 'shimmer', why: tr('元の音源に高音が多めで、Suno 特有のシャリシャリ感が出やすい', 'The source is bright and prone to Suno\'s fizzy highs') });
+  // kick over / low-mids over the reference range: the auto pass already corrects them; the button goes further
+  if (dec.kickStrong) r.push({ axis: 'punch', dir: -1, why: tr('キックが基準の範囲より強めの音源です（パンチは足さず、仕上がりでまだ強ければ自動で抑えます）。ドンドン響くならさらに', 'The kick is stronger than the reference range (no punch added; softened automatically if the master is still over). Go further if it still booms') });
+  if (dec.muddy) r.push({ fix: 'muddy', why: tr('低中域（125〜500 Hz）が多めで、こもって聞こえやすい音源です（自動で少し削り済み）', 'Heavy low-mids (125–500 Hz) can sound muffled (already cut a little)') });
   if (dec.veryDark) r.push({ axis: 'bright', dir: 1, why: tr('高音が少なめで、こもって聞こえやすい音源です', 'The source has few highs and can sound muffled') });
   if (diag.lowSideDb > -10) r.push({ axis: 'width', dir: -1, why: tr('低音が左右に広がっていて、スマホで聴くと痩せやすい', 'The bass is spread wide and can sound thin on phones') });
   if (diag.crestDb < 9) r.push({ axis: 'loud', dir: -1, why: tr('元の音源がすでに詰まっています。音圧を上げすぎると息苦しくなりやすい', 'The source is already dense. Pushing loudness easily makes it breathless') });
@@ -111,6 +114,9 @@ export function applyDeltas(p, deltas, sign = 1) {
       // a positive mud delta (rock / acoustic / lo-fi) means "less mud cut": it only takes back an existing cut and
       // never boosts 280 Hz (the auto prescription no longer cuts 280 Hz by default, 2026-11-29). Undo uses `done`.
       if (k === 'mudDb' && sign > 0 && d > 0) nv = Math.min(nv, Math.max(p[k], 0));
+      // likewise a negative punch delta only takes back added punch, unless the kick measurement already softened
+      // the attack (punchDb < 0: kick over the reference range, 2026-11-30); then it softens further
+      if (k === 'punchDb' && sign > 0 && d < 0 && p[k] >= 0) nv = Math.max(nv, 0);
       done[k] = nv - p[k];
       p[k] = nv;
     }

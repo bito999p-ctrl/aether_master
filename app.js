@@ -304,7 +304,8 @@ function buildUI(auto) {
   $('reasons').innerHTML = auto.reasons.map((r) => `<li>${r.text} <span class="k">${r.key}</span></li>`).join('');
   const dcs = auto.decisions;
   const flags = [dcs.is808 && '808', dcs.ballad && tr('バラード', 'ballad'), dcs.brightSource && tr('明るい音源', 'bright source'), dcs.veryDark && tr('暗い音源', 'dark source'),
-    dcs.sparseDrums && tr('ドラム少なめ', 'sparse drums'), dcs.movingBass && tr('ベース音程大', 'moving bass')].filter(Boolean);
+    dcs.sparseDrums && tr('ドラム少なめ', 'sparse drums'), dcs.movingBass && tr('ベース音程大', 'moving bass'),
+    dcs.kickStrong && tr('キック強め', 'strong kick'), dcs.muddy && tr('こもり気味', 'muddy')].filter(Boolean);
   $('diag').innerHTML = `${tr('元音源', 'Source')} ${diag.lufs.toFixed(1)} LUFS / ${diag.truePeakDb.toFixed(1)} dBTP / ${tr('クレスト', 'crest')} ${diag.crestDb.toFixed(1)} dB / LRA ${diag.lra.toFixed(1)}<br>`
     + `BPM ${dcs.bpm} / ${tr('低域÷高域', 'low÷high')} ${diag.lowHighRatioDb.toFixed(1)} dB / ${tr('ベース', 'bass')} f0 ${diag.bassProfile.f0p10}–${diag.bassProfile.f0p90} Hz<br>`
     + `${tr('判定', 'Flags')}: ${flags.join(tr('・', ', ')) || tr('標準', 'standard')}`;

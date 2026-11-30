@@ -117,7 +117,7 @@
   <tr><td>トーン</td><td>ローカット、低域シェルフ、低域ベル、こもり、高域シェルフ、エア (16k)</td><td>曲全体の音色バランス</td></tr>
   <tr><td>手動 EQ</td><td>4 バンド（周波数・増減・幅 Q）</td><td>特定の帯域を削る・足す。EQ グラフ上で点をドラッグ（周波数・増減）、ホイールで幅、ダブルクリックでフラット</td></tr>
   <tr><td>ダイナミック EQ</td><td>各バンドの深さ</td><td>大きい瞬間だけ働くカット（8k の刺さり・クラッシュ、共振、9.5k のシャリシャリ、歯擦音など）。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で自動的に抑えます（バラード以外）</td></tr>
-  <tr><td>パンチ</td><td>アタック（低域）、余韻の締め、低域レベル</td><td>150 Hz 以下だけのトランジェント調整。キックを前に出します</td></tr>
+  <tr><td>パンチ</td><td>アタック（低域）、余韻の締め、低域レベル</td><td>150 Hz 以下だけのトランジェント調整。キックを前に出します（マイナスで抑えます。自動ではキックが基準の範囲より強いときだけ）</td></tr>
   <tr><td>グルー</td><td>かかり量（大きい所で抑える dB）、レシオ、アタック、リリース 2 種</td><td>全体をなじませるゆるいコンプ</td></tr>
   <tr><td>カラー／空間</td><td>テープ倍音、空間の量・長さ、プリディレイ</td><td>倍音の厚みとごく薄い響き</td></tr>
   <tr><td>ステレオ</td><td>センター前に、モノラル化、ステレオ幅</td><td>歌の前後感と左右の広がり</td></tr>
@@ -258,7 +258,7 @@
   <li>Tone;</li>
   <li>Manual EQ (4 bands, also draggable on the graph);</li>
   <li>Dynamic EQ (loud-moment-only cuts);</li>
-  <li>Punch (transients below 150 Hz);</li>
+  <li>Punch (transients below 150 Hz; negative softens the kick, used automatically only when it is over the reference range);</li>
   <li>Glue;</li>
   <li>Colour/Space;</li>
   <li>Stereo;</li>

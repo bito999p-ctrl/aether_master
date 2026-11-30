@@ -75,6 +75,22 @@ export function prescribe(d) {
   else if (broadBells.length) why('band', tr(`基準の範囲（35 曲の上位 10 % +${BROAD_TOP_MARGIN} dB）を超えて出ている帯域だけ、大きい瞬間に超えた分を削る: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz 上限比 +${overTop(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}`,
     `Only bands above the reference range (top 10 % of 35 songs +${BROAD_TOP_MARGIN} dB) are cut, by the excess, at loud moments: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overTop(b).toFixed(1)} dB over the top → ${-broadBells[i].depth} dB`).join(' / ')}`));
   else why('band', tr('20 Hz〜4 kHz に一般的な楽曲の範囲を超えて出ている帯域はない → 帯域カットなし', 'Nothing in 20 Hz–4 kHz sticks out beyond the typical range → no band cuts'));
+  // muffled (こもり, 2026-11-30 「こもってる…に反応できる？」): the low-mids (125-500 Hz) against the presence (1-4 kHz).
+  // Over the reference range's top (p90 of the 35): the mud bell cuts the excess at the band that sticks out more,
+  // minus what the broad bells already take there, at most MUD_CAP. In range: no mud cut.
+  const mudRatio = ex ? lowMidOverPresence(ex.bands) : null;
+  if (mudRatio != null) {
+    const mudOver = mudRatio - MUD_RANGE[1];
+    const lmBands = ex.bands.filter((b) => b.lo >= 125 && b.hi <= 500), worst = lmBands.reduce((a, b) => (overDb(b) > overDb(a) ? b : a));
+    const taken = Math.max(0, ...broadBells.filter((x) => x.hz >= worst.lo && x.hz < worst.hi).map((x) => x.depth));
+    const cut = mudOver >= 0.3 ? +Math.min(MUD_CAP, mudOver - taken).toFixed(1) : 0;
+    if (cut >= 0.3) {
+      p.mudHz = Math.round(Math.sqrt(worst.lo * worst.hi) / 5) * 5; p.mudDb = -cut;
+      why('mudDb', tr(`低中域（125〜500 Hz）がプレゼンス（1〜4 kHz）より ${mudRatio.toFixed(1)} dB 多く、基準の範囲（${MUD_RANGE[0]}〜${MUD_RANGE[1]} dB）を ${mudOver.toFixed(1)} dB 超えている（こもり）→ 出ている ${worst.lo}–${worst.hi} Hz の ${p.mudHz} Hz を ${p.mudDb} dB${taken ? `（帯域カット ${taken} dB 分を差し引き）` : ''}`,
+        `Low-mids (125–500 Hz) are ${mudRatio.toFixed(1)} dB over the presence (1–4 kHz), ${mudOver.toFixed(1)} dB above the reference range (${MUD_RANGE[0]} to ${MUD_RANGE[1]} dB; muffled) → ${p.mudDb} dB at ${p.mudHz} Hz in the band that sticks out (${worst.lo}–${worst.hi} Hz)${taken ? ` (less the ${taken} dB band cut)` : ''}`));
+    } else why('mudDb', tr(`低中域（125〜500 Hz）とプレゼンス（1〜4 kHz）の差 ${mudRatio.toFixed(1)} dB は基準の範囲内（上限 ${MUD_RANGE[1]} dB）${mudOver >= 0.3 ? 'で、残りは帯域カットが受け持つ' : ''} → こもりカットなし`,
+      `Low-mids (125–500 Hz) vs presence (1–4 kHz): ${mudRatio.toFixed(1)} dB, within the reference range (up to ${MUD_RANGE[1]} dB)${mudOver >= 0.3 ? ', the band cut covers the rest' : ''} → no mud cut`));
+  }
   // section-only low-band cuts: a low band that rises > SEC_RISE dB over the song's own median for >= SEC_MIN s
   // (2 of 3 windows) is cut there by (rise - SEC_RISE), at most SEC_CAP, never below the majors' minimum share.
   // Automated on the timeline with SEC_FADE s crossfades (playback and export).
@@ -93,14 +109,19 @@ export function prescribe(d) {
   // sparse drums / ballads. In range: no punch, no tightening (tameKick still guards the master).
   const kc = d.kickCrestDb, kShort = kc == null ? 0 : KICK_RANGE[0] - kc;
   const pCap = is808 ? 3 : dense || sparseDrums || ballad ? 1.5 : 4;
+  // Over the range top (キック強すぎ, 2026-11-30): nothing here. The limiter alone takes 0.5-1.5 dB off the kick crest,
+  // so tameKick judges the finished master and softens the attack only if that is still over the range.
+  const kOver = kc == null ? 0 : kc - KICK_RANGE[1];
   p.punchDb = kShort > 0 ? +clamp(Math.round(kShort / PUNCH_PER_UNIT * 2) / 2, 0.5, pCap).toFixed(1) : 0;
-  p.tightDb = sparseDrums || ballad ? 0 : +(-0.375 * p.punchDb).toFixed(2);
-  p.lowGainDb = dense || sparseDrums || ballad ? 0 : +(0.25 * p.punchDb).toFixed(2);
+  p.tightDb = sparseDrums || ballad || p.punchDb < 0 ? 0 : +(-0.375 * p.punchDb).toFixed(2);
+  p.lowGainDb = dense || sparseDrums || ballad || p.punchDb < 0 ? 0 : +(0.25 * p.punchDb).toFixed(2);
   const capWhy = is808 ? tr('808 の胴鳴りを残すため上限 3', '808: capped at 3 to keep the 808 body') : dense ? tr('密な音源なので上限 1.5', 'dense source: capped at 1.5')
     : sparseDrums || ballad ? tr('ドラムがまばら／バラードなので上限 1.5、余韻は締めない', 'sparse drums / ballad: capped at 1.5, tails not tightened') : tr('上限 4', 'cap 4');
   why('punchDb', kc == null ? tr('キックの強さを測れなかった → パンチなし', 'Kick strength could not be measured → no punch')
     : kShort > 0 ? tr(`キック帯域（150 Hz 以下）のピーク/RMS ${kc.toFixed(2)} dB が基準の範囲（${KICK_RANGE[0]}〜${KICK_RANGE[1]} dB）より ${kShort.toFixed(2)} dB 弱い → 150 Hz 以下だけアタック +${p.punchDb} dB・余韻 ${p.tightDb} dB（${capWhy}）`,
       `Kick band (below 150 Hz) peak/RMS ${kc.toFixed(2)} dB is ${kShort.toFixed(2)} dB under the reference range (${KICK_RANGE[0]}–${KICK_RANGE[1]} dB) → attack +${p.punchDb} dB below 150 Hz only, tails ${p.tightDb} dB (${capWhy})`)
+    : kOver >= 0.1 ? tr(`キック帯域（150 Hz 以下）のピーク/RMS ${kc.toFixed(2)} dB が基準の範囲（${KICK_RANGE[0]}〜${KICK_RANGE[1]} dB）より ${kOver.toFixed(2)} dB 強い（キック強め）→ パンチは足さない。仕上がりのマスターでまだ範囲の上限を超えていたら、150 Hz 以下のアタックを抑える`,
+      `Kick band (below 150 Hz) peak/RMS ${kc.toFixed(2)} dB is ${kOver.toFixed(2)} dB over the reference range (${KICK_RANGE[0]}–${KICK_RANGE[1]} dB; kick too strong) → no punch; if the finished master is still over the range top, the attack below 150 Hz is softened`)
     : tr(`キック帯域（150 Hz 以下）のピーク/RMS ${kc.toFixed(2)} dB は基準の範囲（${KICK_RANGE[0]}〜${KICK_RANGE[1]} dB）内 → パンチ・締めなし`, `Kick band (below 150 Hz) peak/RMS ${kc.toFixed(2)} dB is within the reference range (${KICK_RANGE[0]}–${KICK_RANGE[1]} dB) → no punch or tightening`));
 
   // highs: no static shelf on the source. The finished master's loud-part >5 kHz / >12 kHz shares are checked
@@ -216,6 +237,7 @@ export function prescribe(d) {
     'The song ends with a hard cut → on export, a short room tail (above 500 Hz, 1.5 s) made from the last 0.45 s only is added after the cut (the song itself is unchanged)'));
 
   const decisions = { bpm: +bpm.toFixed(1), is808, dense, movingBass, subBass, brightSource, veryDark, ballad, sparseDrums,
+    kickStrong: kc != null && kc - KICK_RANGE[1] >= 0.1, muddy: mudRatio != null && mudRatio - MUD_RANGE[1] >= 0.3, lowMidOverPresDb: mudRatio,
     highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +spread.toFixed(1), endAbrupt: !!d.endAbrupt, srcKickCrestDb: d.kickCrestDb ?? null, srcMicroCrestDb: d.microCrestDb ?? null,
     srcHfDb: d.hfLoud ? +d.hfLoud.above5kDb.toFixed(1) : null,
     bandOverDb: ex ? Object.fromEntries(ex.bands.map((b) => [`${b.lo}-${b.hi}`, +overDb(b).toFixed(1)])) : null,
@@ -229,6 +251,16 @@ const NOTE_CENTS = 20;
 const HARSH_GROWTH = 6, BASS_CAP = 1.5;
 const SECTION_RANGE = [2.39, 8.81], GLUE_CAP = 2.5; // section-loudness spread p10/p90 of the reference masters (dB)
 const KICK_RANGE = [8.21, 12.17], PUNCH_PER_UNIT = 0.05; // kick crest p10/p90 of the reference masters (dB)
+// softening: kick crest drop per dB of negative attack on loudness-locked masters (2026-11-30: -6 dB -> -0.54 / -0.51 dB
+// on two songs, so ~0.09), at most -KICK_SOFT_MAX
+export const KICK_SOFT_EFF = 0.09, KICK_SOFT_MAX = 4;
+// low-mids (125-500 Hz) minus presence (1-4 kHz), loud 30 %: p10/p90 of the 35 reference songs (dB)
+export const MUD_RANGE = [-1.3, 8.1], MUD_CAP = 2;
+export function lowMidOverPresence(bands) {
+  const e = (lo, hi) => bands.filter((b) => b.lo >= lo && b.hi <= hi).reduce((s, b) => s + 10 ** (b.shareDb / 10), 0);
+  const lm = e(125, 500), pr = e(1000, 4000);
+  return lm > 0 && pr > 0 ? +(10 * Math.log10(lm / pr)).toFixed(2) : null;
+}
 const MC_RANGE = [8.73, 9.78], TAPE_PER_UNIT = 0.03, TAPE_CAP = 3; // micro-crest p10/p90 of the reference masters (dB)
 const SEC_RISE = 2, SEC_MIN = 20, SEC_CAP = 3, SEC_FADE = 2;
 
@@ -424,7 +456,9 @@ export function liftHigh(auto, m, spec, srcTopDb) {
   } else {
     const darkGap = src != null ? src - hf : 0, ref = src != null ? Math.min(src, R.hi) : R.hi;
     let aim = null;
-    if (keepDark) { if (darkGap >= DARK_MAX) aim = src - DARK_AIM; }
+    // dark songs / ballads keep their character, but not under the reference range's floor (こもり, 2026-11-30):
+    // below R.lo they are lifted to it, like any other song
+    if (keepDark) { if (darkGap >= DARK_MAX) aim = src - DARK_AIM; if (hf < R.lo - 0.3) aim = Math.max(aim ?? -Infinity, R.lo); }
     else if (hf < Math.max(R.lo, ref - DARK_MAX)) aim = Math.max(R.lo, ref - DARK_AIM);
     // the master's own cuts took the loud >5 kHz more than SRC_DARK dB under the source: lift back to that
     if (!keepDark && src != null && darkGap > SRC_DARK + 0.3) aim = Math.max(aim ?? -Infinity, src - SRC_DARK);
@@ -435,7 +469,7 @@ export function liftHigh(auto, m, spec, srcTopDb) {
       const g = +((lo + hi) / 2).toFixed(1);
       if (g - g0 >= 0.2) {
         p.highShelfDb = g; changed = true;
-        reasons.push({ key: 'hfLift', text: hf < R.lo && !keepDark
+        reasons.push({ key: 'hfLift', text: hf < R.lo
           ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲の下限（${R.lo} dB）より暗い → 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the reference range (${R.lo} dB) → ${sgn(g)} dB above 4.3 kHz`)
           : tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${hf.toFixed(1)} dB、音源 ${src} dB）→ 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${darkGap.toFixed(1)} dB darker than the source (${hf.toFixed(1)} vs ${src} dB) → ${sgn(g)} dB above 4.3 kHz`) });
       }
@@ -451,14 +485,17 @@ export function liftHigh(auto, m, spec, srcTopDb) {
     const darkTop = keepDark && srcTopDb != null;
     // normal songs: also never more than SRC_DARK dB under the source above 12 kHz (still under it: no swirl lift)
     const srcGapTop = !keepDark && srcTopDb != null && t1 < srcTopDb - SRC_DARK - 0.3;
-    const airAim = darkTop ? srcTopDb - DARK_AIM : srcGapTop ? Math.max(airLo, srcTopDb - SRC_DARK) : airLo;
-    if (darkTop ? t1 < srcTopDb - DARK_MAX : (t1 < airLo - 0.3 || srcGapTop)) {
+    // ... and, like the >5 kHz lift, not under the reference range's floor
+    const darkSrc = darkTop && t1 < srcTopDb - DARK_MAX, darkFloor = darkTop && t1 < airLo - 0.3;
+    const airAim = darkTop ? Math.max(darkSrc ? srcTopDb - DARK_AIM : -Infinity, darkFloor ? airLo : -Infinity)
+      : srcGapTop ? Math.max(airLo, srcTopDb - SRC_DARK) : airLo;
+    if (darkTop ? darkSrc || darkFloor : (t1 < airLo - 0.3 || srcGapTop)) {
       let lo = a0, hi = a0 + AIR_MAX;
       for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (top(x, 0) > airAim) hi = x; else lo = x; }
       const a = +((lo + hi) / 2).toFixed(1);
       if (a - a0 >= 0.2) {
         p.airDb = a; changed = true;
-        reasons.push({ key: 'airDb', text: darkTop || (srcGapTop && t1 >= airLo - 0.3)
+        reasons.push({ key: 'airDb', text: (darkTop && !darkFloor) || (srcGapTop && t1 >= airLo - 0.3)
           ? tr(`大きい場面の 12 kHz 以上が元の音源より ${(srcTopDb - t1).toFixed(1)} dB 暗い（${t1.toFixed(1)} dB、音源 ${srcTopDb.toFixed(1)} dB）→ 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${(srcTopDb - t1).toFixed(1)} dB darker than the source (${t1.toFixed(1)} vs ${srcTopDb.toFixed(1)} dB) → ${sgn(a)} dB above 16 kHz`)
           : tr(`大きい場面の 12 kHz 以上の比率 ${t1.toFixed(1)} dB が基準の範囲の下限（${airLo} dB）より少ない → 16 kHz 以上を ${sgn(a)} dB`, `Loud-part share above 12 kHz ${t1.toFixed(1)} dB, under the reference range (${airLo} dB) → ${sgn(a)} dB above 16 kHz`) });
       }
@@ -496,15 +533,31 @@ const DARK_MAX = 3, DARK_AIM = 1.5, SRC_DARK = 1;
 // finished master must not exceed the source's (approved masters sat at or under it: 7.1 -> 6.7). x = Session.kickExcess
 // (dB over the source). The punch attack comes down by twice the excess (it adds roughly half its dB to the crest).
 export const KICK_TOL = 0.2;
+// Also never over the reference range's top (2026-11-30 「キック強すぎ」): limit = min(source, range top) + KICK_TOL.
+// The attack goes down by over / KICK_SOFT_EFF (into a negative attack when the kick is over the range), at most -KICK_SOFT_MAX.
 export function tameKick(auto, x) {
   const dec = auto.decisions || {};
   const out = { ...auto, decisions: { ...dec, kickExcessDb: x } };
-  if (!(x > KICK_TOL) || !(auto.params.punchDb > 0)) return out;
+  const src = dec.srcKickCrestDb;
+  if (src == null || !(x > -20)) return out;
+  const mk = src + x, limit = Math.min(src, KICK_RANGE[1]) + KICK_TOL, over = mk - limit;
+  out.decisions.masterKickCrestDb = +mk.toFixed(2);
+  if (!(over > 0)) return out;
   const p = structuredClone(auto.params), p0 = p.punchDb;
-  p.punchDb = +Math.max(0, p0 - 2 * x).toFixed(1);
-  if (x > 1 && p.tightDb < 0) p.tightDb = +Math.min(0, p.tightDb + 0.5).toFixed(1);
-  return { ...out, params: p, reasons: [...auto.reasons, { key: 'kickGuard', text: tr(`キックの「頭」が元の音源より ${x.toFixed(1)} dB 強くなった → 痛くならないようアタック強調を ${p0} → ${p.punchDb} dB`,
-    `The kick hits ${x.toFixed(1)} dB harder than in the source → attack boost ${p0} → ${p.punchDb} dB so it doesn't hurt`) }] };
+  // a positive punch: back by twice the excess first (it adds roughly half its dB to the crest); below 0 only over the range
+  let np = p0 > 0 ? Math.max(0, p0 - 2 * Math.max(0, mk - (src + KICK_TOL))) : p0;
+  const rangeOver = mk - (KICK_RANGE[1] + KICK_TOL);
+  if (rangeOver > 0) np = Math.min(np, (p0 > 0 ? 0 : p0) - rangeOver / KICK_SOFT_EFF);
+  np = +Math.max(-KICK_SOFT_MAX, np).toFixed(1);
+  if (Math.abs(np - p0) < 0.2) return out;
+  p.punchDb = np;
+  if (np <= 0) { p.tightDb = 0; p.lowGainDb = Math.min(0, p.lowGainDb); } else if (x > 1 && p.tightDb < 0) p.tightDb = +Math.min(0, p.tightDb + 0.5).toFixed(1);
+  const text = rangeOver > 0
+    ? tr(`仕上がりのキック（150 Hz 以下のピーク/RMS ${mk.toFixed(2)} dB）が基準の範囲の上限（${KICK_RANGE[1]} dB）を超えた → アタックを ${p0} → ${np} dB`,
+      `The master's kick (below 150 Hz peak/RMS ${mk.toFixed(2)} dB) is over the reference range's top (${KICK_RANGE[1]} dB) → attack ${p0} → ${np} dB`)
+    : tr(`キックの「頭」が元の音源より ${x.toFixed(1)} dB 強くなった → 痛くならないようアタック強調を ${p0} → ${np} dB`,
+      `The kick hits ${x.toFixed(1)} dB harder than in the source → attack boost ${p0} → ${np} dB so it doesn't hurt`);
+  return { ...out, params: p, reasons: [...auto.reasons, { key: 'kickGuard', text }] };
 }
 
 
@@ -562,7 +615,8 @@ export function applyPrefs(params, prefs) {
     const v = +(p[k] + prefs[k].offset).toFixed(2);
     // offsets learned against the old preset moves (mud -1 always, bass shelf +1) only take back a move that is
     // still there: a learned "less mud cut" never boosts 280 Hz, a learned "less low shelf" never cuts it (2026-11-29)
-    p[k] = k === 'mudDb' && prefs[k].offset > 0 ? Math.min(v, Math.max(p[k], 0)) : k === 'bassDb' && prefs[k].offset < 0 ? Math.max(v, Math.min(p[k], 0)) : v;
+    // (a learned "less punch" likewise never softens the attack below 0: punchDb < 0 only comes from the kick measurement)
+    p[k] = k === 'mudDb' && prefs[k].offset > 0 ? Math.min(v, Math.max(p[k], 0)) : (k === 'bassDb' || k === 'punchDb') && prefs[k].offset < 0 ? Math.max(v, Math.min(p[k], 0)) : v;
   }
   const legacy = { high: 'dyn:dyn8k', fizz: 'dyn:shimmer' }; // ids before engine .10
   for (const d of p.dyn) {

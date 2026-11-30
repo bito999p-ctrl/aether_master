@@ -22,7 +22,7 @@ export const GROUPS = [
     [`eq${k}Q`, tr(`バンド${k} 幅 Q（大=狭い）`, `Band ${k} Q (higher = narrower)`), 0.3, 10, 0.1, ''],
   ])],
   [tr('パンチ', 'Punch'), [
-    ['punchDb', tr('アタック (低域)', 'Attack (lows)'), 0, 10, 0.1, 'dB'],
+    ['punchDb', tr('アタック (低域)', 'Attack (lows)'), -6, 10, 0.1, 'dB'],
     ['tightDb', tr('余韻の締め', 'Tail tightening'), -4, 0, 0.1, 'dB'],
     ['lowGainDb', tr('低域レベル', 'Low level'), -2, 3, 0.1, 'dB'],
   ]],
