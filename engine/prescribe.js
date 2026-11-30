@@ -155,7 +155,12 @@ export function prescribe(d) {
     // - hat (added by tameAir, after the master measurement): each hit that jumps 1 dB over the
     //   10 kHz band's average gets up to 6 dB for ~40 ms, quiet hats included.
     // depth set by tameAir from the master's crash peaks (CRASH_CAP); starts off so the measurement sees the song as is
-    dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 200, on: false });
+  // Timing (2026-11-30, Awaken Revolution 「シュワシュワ」): att 5 / rel 200 made the bell follow each cymbal swell, so the
+  // 8-12 kHz level wobbled 5 ms to 5 ms (sd vs the source on the loud 30 %: 0.70 dB, 0.48 with the bells off). Release
+  // only is slowed (8k 400 ms, 9.5k 250 ms; attack kept): 0.66 there, no harshness cap worse on 10 songs. Slower attacks
+  // (10 ms) gave 0.64 but let hi-hat hits up to -12.1 dB (cap -12); the 11k top bell stays 2 / 80 (slowed, its surge
+  // went over TOP_CAP on 3 of 10 songs). The calibrated threshold keeps the depth.
+    dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 400, on: false });
   }
   // fixed narrow peaks 2-5 kHz (Suno's ~2.1/2.2/2.35/2.5 and 3.5-3.7 kHz): cut the excess over
   // +2.5 dB, narrow and on loud moments only. A 2x-excess rule (max 6) matched the loud-frame LTAS
@@ -197,7 +202,7 @@ export function prescribe(d) {
   // Suno fizz: metallic hash centred around 9-10 kHz (cymbals / vocal air). Narrow and loud-only,
   // so the top keeps its sheen the rest of the time; deepened by the master measurement (tameAir).
   // depth set by tameAir from the master's 9-10 kHz share / spikes (was a fixed 1 dB, 2 dB on bright sources)
-  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 2, rel: 80, on: false });
+  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 2, rel: 250, on: false });
   const sibDepth = ballad || brightSource ? 0 : 1.5;
   dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
   // over-bright highs: depth set by liftHigh from the master's loud >5 kHz share; starts off
