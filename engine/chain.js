@@ -18,7 +18,7 @@ export const DEFAULTS = {
   lowMidDb: 0,         // 160 Hz bell (Q1.2): low-mid build-up below the mud band
   outlineDb: 0,        // 1.3 kHz bell (Q0.9): round outline (organic preset / round spice)
   pointDb: 0,          // 3.8 kHz bell (Q0.8): Suno's pointy upper presence
-  bassDb: 0,           // low shelf 90 Hz
+  bassDb: 0, bassHz: 90, // low shelf (corner chosen by the auto pass from where the lows deviate)
   highHz: 7000, highShelfDb: 0, // broad high shelf (Q 0.45)
   airDb: 0,
   top12Db: 0,          // 12 kHz shelf: set only by the auto top-octave guard (codec swirl)
@@ -76,7 +76,7 @@ export function boostAt(params, f, fs) {
   const p = effective({ ...DEFAULTS, ...params });
   let g = 0;
   const add = (type, hz, q, db) => { if (Math.abs(db) >= 1e-3) g += magDb(design(type, fs, hz, q, db), f, fs); };
-  add('lowshelf', 90, 0.7071, p.bassDb);
+  add('lowshelf', p.bassHz || 90, 0.7071, p.bassDb);
   add('peaking', p.lowHz, 1.2, p.lowDb);
   add('peaking', p.mudHz, 1.0, p.mudDb);
   add('peaking', 160, 1.2, p.lowMidDb || 0);
@@ -123,7 +123,7 @@ export class MasterChain {
     this.inGain = dbToLin(p.inputDb);
     this.hpf[0].set('highpass', fs, p.hpfHz, 0.5412); this.hpf[0].bypass = p.hpfHz <= 10;
     this.hpf[1].set('highpass', fs, p.hpfHz, 1.3066); this.hpf[1].bypass = p.hpfHz <= 10;
-    this.eq.bass.set('lowshelf', fs, 90, 0.7071, p.bassDb);
+    this.eq.bass.set('lowshelf', fs, p.bassHz || 90, 0.7071, p.bassDb);
     this.eq.low.set('peaking', fs, p.lowHz, 1.2, p.lowDb);
     this.eq.mud.set('peaking', fs, p.mudHz, 1.0, p.mudDb);
     this.eq.lowMid.set('peaking', fs, 160, 1.2, p.lowMidDb || 0);

@@ -364,6 +364,20 @@ export function hfLoud(M, fs) {
   return { band9kDb: +median(s9).toFixed(2), above5kDb: +median(s5).toFixed(2), above12kDb: +median(s12).toFixed(2) };
 }
 
+// Whole-song 20-250 Hz over 4-16 kHz energy (dB), diagnose's 4096-point STFT (hop 4096 here):
+// the master-side twin of out.lowHighRatioDb.
+export function lowHigh(M, fs) {
+  const nfft = 4096, hop = 4096, fft = new FFT(nfft), nb = nfft / 2 + 1, df = fs / nfft, buf = new Float64Array(nb);
+  const frames = Math.floor((M.length - nfft) / hop);
+  if (frames < 1) return null;
+  let lo = 0, hi = 0;
+  for (let t = 0; t < frames; t++) {
+    fft.power(M, t * hop, buf);
+    for (let k = 0; k < nb; k++) { const f = k * df; if (f >= 20 && f < 250) lo += buf[k]; else if (f >= 4000 && f < 16000) hi += buf[k]; }
+  }
+  return +db(lo / hi).toFixed(2);
+}
+
 function bassProfile(M, fs) {
   const D = 8, lp = [new Biquad(1).set('lowpass', fs, 400, 0.54), new Biquad(1).set('lowpass', fs, 400, 1.31)];
   const n = Math.floor(M.length / D), x = new Float64Array(n);

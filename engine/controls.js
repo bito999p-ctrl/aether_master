@@ -4,6 +4,7 @@ import { tr } from './i18n.js';
 export const GROUPS = [
   [tr('トーン', 'Tone'), [
     ['hpfHz', tr('ローカット', 'Low cut'), 10, 60, 1, 'Hz'],
+    ['bassHz', tr('低域シェルフ 周波数', 'Low shelf freq'), 40, 250, 1, 'Hz'],
     ['bassDb', tr('低域シェルフ', 'Low shelf'), -6, 6, 0.1, 'dB'],
     ['lowHz', tr('低域ベル 周波数', 'Low bell freq'), 40, 120, 1, 'Hz'],
     ['lowDb', tr('低域ベル', 'Low bell'), -4, 4, 0.1, 'dB'],

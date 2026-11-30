@@ -2,10 +2,10 @@
 // High-level engine API shared by the browser worker and the Node harness.
 import { resample } from './resample.js';
 import { renderOffline, renderLimiter, boostAt } from './chain.js';
-import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd } from './analyze.js';
+import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd, lowHigh } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
+import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, tameLow, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -29,7 +29,7 @@ export class Session {
 
   // The whole auto pass (browser worker and Node harness): prescribe, lock loudness, then the master-measured
   // fixes, each followed by one re-solve: 9-10k fizz / 11k grit (tameAir), over-cut or too-dark highs
-  // (liftHigh), kick harder than the source (tameKick). Returns { auto, params }.
+  // (liftHigh), lows over the reference range (tameLow), kick harder than the source (tameKick). Returns { auto, params }.
   autoMaster(prefs, onProgress = () => {}) {
     let auto = this.auto();
     const solve = () => { const p = this.calibrate(applyPrefs(auto.params, prefs)); p.driveDb = this.solveLoudness(p, onProgress); return p; };
@@ -38,6 +38,7 @@ export class Session {
     step(tameAir(auto, this.airExcess(p)));
     step(liftHigh(auto, this.masterHf(p), this.diag.loudSpec, this.diag.hfLoud && this.diag.hfLoud.above12kDb));
     if (auto.decisions.brightAimDb != null) step(trimBright(auto, this.masterHf(p)));
+    step(tameLow(auto, this.masterLh(p), this.diag.loudSpec));
     step(tameKick(auto, this.kickExcess(p)));
     return { auto, params: p };
   }
@@ -108,6 +109,14 @@ export class Session {
     const o = renderLimiter(this.pre.L, this.pre.R, this.fs, params), M = new Float32Array(o.L.length);
     for (let i = 0; i < M.length; i++) M[i] = 0.5 * (o.L[i] + o.R[i]);
     return hfLoud(M, this.fs);
+  }
+
+  // Whole-song 20-250 Hz over 4-16 kHz (dB) of the loudness-locked master, as diagnose's lowHighRatioDb.
+  masterLh(params) {
+    if (preKey(params) !== this.preKey) throw new Error('masterLh: run solveLoudness first');
+    const o = renderLimiter(this.pre.L, this.pre.R, this.fs, params), M = new Float32Array(o.L.length);
+    for (let i = 0; i < M.length; i++) M[i] = 0.5 * (o.L[i] + o.R[i]);
+    return lowHigh(M, this.fs);
   }
 
   // Kick-band peak/RMS of the loudness-locked master minus the source's (dB; > 0 = the kick hits harder than the source).

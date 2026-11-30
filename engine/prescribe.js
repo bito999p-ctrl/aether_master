@@ -127,14 +127,21 @@ export function prescribe(d) {
   // highs: no static shelf on the source. The finished master's loud-part >5 kHz / >12 kHz shares are checked
   // against the range of the user's approved masters (liftHigh): above it a loud-only broad bell ('bright') cuts
   // the excess, below it (or far darker than the source) the shelf / air shelf lift the deficit. In range: nothing.
-  p.highHz = 4300; p.highShelfDb = 0; p.airDb = 0;
+  p.highShelfDb = 0; p.airDb = 0;
+  // shelf corners follow the song (2026-11-30 「シェルフも固定に見える」): the high shelf starts at the lowest of the
+  // 2-4k / 4-8k / 8-16k bands that is under the majors' median in an unbroken run from the top (lo x 1.25), so a lift
+  // only reaches the bands that are short. Nothing short: 4300 Hz as before.
+  p.highHz = ex ? highCorner(ex.bands.slice(6, 9).map(overDb)) : 4300;
   // +1 dB shelf below 90 Hz only when the lows are clearly thin (both 20-60 and 60-125 Hz under the median - margin)
   const thin = ex && ex.bands.slice(0, 2).every((b) => overDb(b) < -BROAD_MARGIN);
   // by the shortfall beyond the margin (the smaller of the two bands), 0.5 dB steps, at most BASS_CAP
   const lowShort = thin ? Math.min(-overDb(ex.bands[0]), -overDb(ex.bands[1])) - BROAD_MARGIN : 0;
   p.bassDb = is808 || !thin ? 0 : +clamp(Math.round(lowShort * 2) / 2, 0.5, BASS_CAP).toFixed(1);
+  // low shelf corner: up to the highest low band carrying at least half of the largest shortfall (boost) / excess (tameLow)
+  // (no boost: 90 Hz; tameLow picks its own corner for a cut)
+  p.bassHz = ex && p.bassDb > 0 ? lowCorner(ex.bands.slice(0, 2).map((b) => -overDb(b))) : 90;
   why('bassDb', is808 ? tr('808 の低域はそのまま', '808 low end left as is')
-    : thin ? tr(`低域が基準の範囲より少ない（20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB、60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB、範囲の下端から ${lowShort.toFixed(1)} dB 不足）→ 90 Hz 以下をシェルフで +${p.bassDb} dB`, `Lows under the reference range (20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB, 60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB, ${lowShort.toFixed(1)} dB short of its lower end) → +${p.bassDb} dB shelf below 90 Hz`)
+    : thin ? tr(`低域が基準の範囲より少ない（20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB、60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB、範囲の下端から ${lowShort.toFixed(1)} dB 不足）→ ${p.bassHz} Hz 以下をシェルフで +${p.bassDb} dB`, `Lows under the reference range (20–60 Hz ${overDb(ex.bands[0]).toFixed(1)} dB, 60–125 Hz ${overDb(ex.bands[1]).toFixed(1)} dB, ${lowShort.toFixed(1)} dB short of its lower end) → +${p.bassDb} dB shelf below ${p.bassHz} Hz`)
     : tr('低域は一般的な楽曲の範囲内 → 低域シェルフなし', 'Lows within the typical range → no low shelf'));
 
   // dynamic bells (loud-moment only)
@@ -371,7 +378,7 @@ export function tameAir(auto, x) {
 // (m = Session.masterHf, every bell in) against the loud-part shares of the user's 34 approved masters (p10..p90;
 // ballads have their own, darker range):
 // - >5 kHz over the range: the loud-only 'bright' bell (7 kHz, Q 0.5) takes the excess (trimBright refits it once);
-// - under the range, or DARK_MAX dB darker than the source: the 4.3 kHz shelf lifts the deficit (at most HF_LIFT_MAX).
+// - under the range, or DARK_MAX dB darker than the source: the high shelf (corner from highCorner) lifts the deficit (at most HF_LIFT_MAX).
 //   Ballads / very dark songs keep their character: only taken back to DARK_AIM under the source;
 // - >12 kHz under its range: the 16 kHz air shelf (at most AIR_MAX);
 // - the top octave carries Suno's codec swirl (シュワシュワ, E1 .12): after a lift a 12 kHz shelf (top12Db) keeps
@@ -470,8 +477,8 @@ export function liftHigh(auto, m, spec, srcTopDb) {
       if (g - g0 >= 0.2) {
         p.highShelfDb = g; changed = true;
         reasons.push({ key: 'hfLift', text: hf < R.lo
-          ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲の下限（${R.lo} dB）より暗い → 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the reference range (${R.lo} dB) → ${sgn(g)} dB above 4.3 kHz`)
-          : tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${hf.toFixed(1)} dB、音源 ${src} dB）→ 4.3 kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${darkGap.toFixed(1)} dB darker than the source (${hf.toFixed(1)} vs ${src} dB) → ${sgn(g)} dB above 4.3 kHz`) });
+          ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲の下限（${R.lo} dB）より暗い → ${khz(p.highHz)} kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the reference range (${R.lo} dB) → ${sgn(g)} dB above ${khz(p.highHz)} kHz`)
+          : tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${hf.toFixed(1)} dB、音源 ${src} dB）→ ${khz(p.highHz)} kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${darkGap.toFixed(1)} dB darker than the source (${hf.toFixed(1)} vs ${src} dB) → ${sgn(g)} dB above ${khz(p.highHz)} kHz`) });
       }
     }
     if (!changed && keepDark) reasons.push({ key: 'highShelfDb', text: tr(`バラード・暗めの曲で、大きい場面の 5 kHz 以上（${hf.toFixed(1)} dB）は元の音源（${src ?? '?'} dB）より ${DARK_MAX} dB 以上暗くなっていない → 高域シェルフなし（曲の暗さを残す）`, `Ballad / dark song: the loud parts above 5 kHz (${hf.toFixed(1)} dB) are not ${DARK_MAX} dB darker than the source (${src ?? '?'} dB) → no high shelf (keeps its dark character)`) });
@@ -561,6 +568,47 @@ export function tameKick(auto, x) {
 }
 
 
+// Overall low/high balance of the finished master (「低音が強すぎる」, 2026-11-30): whole-song 20-250 Hz over 4-16 kHz
+// (diagnose's lowHighRatioDb, measured again on the loudness-locked master). Over the reference range's top (P90 of
+// 22 songs without hip-hop / ballads / city pop; ballads: P90 of the 9 ballad + city pop songs) by >= LH_TOL, and only
+// when the source's lows themselves sit above the majors' median (a song that is merely dark is liftHigh's job), the
+// low shelf goes down by the excess, at most LH_CAP. 808 / pitched sub: skipped (hip-hop's range is its own).
+export const LH_TOP = 13.85, LH_TOP_BALLAD = 19.96, LH_TOL = 0.3, LH_CAP = 2;
+export function tameLow(auto, lh, spec) {
+  const dec = auto.decisions || {};
+  const out = { ...auto, decisions: { ...dec, masterLowHighDb: lh == null ? null : +lh.toFixed(1) } };
+  if (lh == null || !spec || dec.is808) return out;
+  const top = dec.ballad ? LH_TOP_BALLAD : LH_TOP, over = lh - top;
+  const bo = dec.bandOverDb || {}, ov = [bo['20-60'] ?? 0, bo['60-125'] ?? 0, bo['125-250'] ?? 0];
+  if (!(over >= LH_TOL)) return out;
+  if (!(Math.max(...ov) > 0)) {
+    return { ...out, reasons: [...auto.reasons, { key: 'bassDb', text: tr(`仕上がりの低域/高域の比 ${lh.toFixed(1)} dB は基準の範囲の上限（${top} dB）を超えるが、低域そのものは一般的な楽曲の中央値以下 → 低域は下げない（高域の不足は高域シェルフ側で判断）`,
+      `The master's low/high ratio ${lh.toFixed(1)} dB is over the reference range's top (${top} dB), but the lows themselves are not above the typical median → lows left as is (the highs are the high shelf's call)`) }] };
+  }
+  const p = structuredClone(auto.params), g0 = p.bassDb || 0;
+  const hz = lowCorner(ov), want = Math.min(over, LH_CAP);
+  let lo = -LH_CAP, hi = 0; // lowShift falls as g falls: find the cut that takes `want` dB off the ratio
+  for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (lowShift(spec, hz, g0, x) < -want) lo = x; else hi = x; }
+  const g = +((lo + hi) / 2).toFixed(1);
+  if (g > -0.2) return out;
+  p.bassHz = hz; p.bassDb = +(g0 + g).toFixed(1);
+  out.decisions.lowCutDb = g;
+  const text = tr(`仕上がりの低域/高域の比（曲全体の 20–250 Hz と 4–16 kHz）${lh.toFixed(1)} dB が基準の範囲の上限（${top} dB）より ${over.toFixed(1)} dB 多い → ${hz} Hz 以下のシェルフを ${g} dB（最大 −${LH_CAP}）`,
+    `The master's low/high ratio (whole song, 20–250 Hz over 4–16 kHz) ${lh.toFixed(1)} dB is ${over.toFixed(1)} dB over the reference range's top (${top} dB) → shelf below ${hz} Hz ${g} dB (at most −${LH_CAP})`);
+  return { ...out, params: p, reasons: [...auto.reasons, { key: 'bassDb', text }] };
+}
+// Change (dB) in the 20-250 Hz over 4-16 kHz ratio of a spectrum when the low shelf at hz goes from g0 to g0 + g dB.
+function lowShift(spec, hz, g0, g) {
+  const fs = 44100, c0 = design('lowshelf', fs, hz, 0.7071, g0), c1 = design('lowshelf', fs, hz, 0.7071, g0 + g);
+  const ratio = (c) => {
+    let lo = 0, hi = 0;
+    spec.hz.forEach((f, i) => { const e = 10 ** (spec.db[i] / 10) * mag2(c, f, fs); if (f >= 20 && f < 250) lo += e; else if (f >= 4000 && f < 16000) hi += e; });
+    return 10 * Math.log10(lo / hi);
+  };
+  return ratio(c1) - ratio(c0);
+}
+
+
 // Change (dB) in the >cut (default 5 kHz) share of a loud-frame spectrum when the high shelf (Q 0.45) is set
 // to g dB and the 16 kHz air shelf to air dB.
 function hfShift(spec, hz, g, air, cut = 5000, top = 0) {
@@ -597,6 +645,25 @@ function mag2(c, f, fs) {
   const dr = 1 + c.a1 * cs + c.a2 * c2, di = -(c.a1 * sn + c.a2 * s2);
   return (nr * nr + ni * ni) / (dr * dr + di * di);
 }
+
+// Shelf corners from the source's band deviations (dB vs the majors' median, loud 30 %).
+// Low: o = [20-60, 60-125, 125-250] deviation in the shelf's direction (> 0 = what the shelf fixes); the corner sits at
+// 0.8 x the top of the highest band carrying >= half of the largest one (48 / 100 / 200 Hz). Nothing to fix: 90 Hz.
+export const LOW_CORNERS = [48, 100, 200], HIGH_CORNERS = [3000, 5000, 8000];
+export function lowCorner(o) {
+  const mx = Math.max(...o);
+  if (!(mx > 0)) return 90;
+  let k = 0; o.forEach((v, i) => { if (v >= 0.5 * mx) k = i; });
+  return LOW_CORNERS[k];
+}
+// High: o = [2-4k, 4-8k, 8-16k] deviation (< 0 = short). The unbroken run of short bands from the top decides the
+// corner: only 8-16k short -> 8 kHz, 4-16k -> 5 kHz, 2-16k -> 3 kHz. Top band not short: 4300 Hz as before.
+export function highCorner(o) {
+  let k = o.length;
+  while (k > 0 && o[k - 1] < 0) k--;
+  return k === o.length ? 4300 : HIGH_CORNERS[k];
+}
+const khz = (hz) => +(hz / 1000).toFixed(1);
 
 function pct(a, p) {
   const s = [...a].sort((x, y) => x - y);

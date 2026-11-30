@@ -63,7 +63,7 @@
 <h2 id="t3"><span class="n">03</span>信号処理チェーン</h2>
 <pre>入力トリム（-14 LUFS 基準にそろえる）
  → HPF（4 次 Butterworth）
- → トーン EQ（低域シェルフ 90 Hz / 低域ベル / こもり / 高域シェルフ / エア 16 kHz）
+ → トーン EQ（低域シェルフ 40–250 Hz / 低域ベル / こもり / 高域シェルフ / エア 16 kHz）
  → 手動 EQ 4 バンド
  → ダイナミック EQ（最大 10 バンド、大きい瞬間だけ働く）
  → パンチ（150 Hz 以下のトランジェント）
@@ -79,13 +79,13 @@
 <div class="tw"><table>
   <tr><th>バンド</th><th>種類</th><th>周波数</th><th>Q</th><th>範囲</th></tr>
   <tr><td>ローカット</td><td>HPF 4 次（Q 0.541 / 1.307）</td><td class="m">10–60 Hz</td><td>—</td><td>10 Hz 以下で無効</td></tr>
-  <tr><td>低域シェルフ</td><td>ローシェルフ</td><td class="m">90 Hz</td><td class="m">0.707</td><td class="m">±6 dB</td></tr>
+  <tr><td>低域シェルフ</td><td>ローシェルフ</td><td class="m">40–250 Hz（自動 48 / 90 / 100 / 200 Hz）</td><td class="m">0.707</td><td class="m">±6 dB</td></tr>
   <tr><td>低域ベル</td><td>ピーキング</td><td class="m">40–120 Hz</td><td class="m">1.2</td><td class="m">±4 dB</td></tr>
   <tr><td>こもり</td><td>ピーキング</td><td class="m">150–500 Hz</td><td class="m">1.0</td><td class="m">-4〜+2 dB</td></tr>
   <tr><td>低中域</td><td>ピーキング</td><td class="m">160 Hz</td><td class="m">1.2</td><td class="m">-4〜+2 dB</td></tr>
   <tr><td>丸い輪郭</td><td>ピーキング</td><td class="m">1.3 kHz</td><td class="m">0.9</td><td class="m">±3 dB</td></tr>
   <tr><td>とがり</td><td>ピーキング</td><td class="m">3.8 kHz</td><td class="m">0.8</td><td class="m">-4〜+3 dB</td></tr>
-  <tr><td>高域シェルフ</td><td>ハイシェルフ（なだらか）</td><td class="m">2–10 kHz</td><td class="m">0.45</td><td class="m">-8〜+3 dB</td></tr>
+  <tr><td>高域シェルフ</td><td>ハイシェルフ（なだらか）</td><td class="m">2–10 kHz（自動 3 / 4.3 / 5 / 8 kHz）</td><td class="m">0.45</td><td class="m">-8〜+3 dB</td></tr>
   <tr><td>エア</td><td>ハイシェルフ</td><td class="m">16 kHz</td><td class="m">0.707</td><td class="m">-4〜+5 dB</td></tr>
   <tr><td>手動 EQ ×4</td><td>ピーキング</td><td class="m">20 Hz–20 kHz</td><td class="m">0.3–10</td><td class="m">±12 dB</td></tr>
 </table></div>
@@ -142,7 +142,7 @@
 </table></div>
 <h3>高域の合わせ込み（一般的な楽曲の目安）</h3>
 <ol>
-  <li><b>5 kHz 以上</b>：4.3 kHz のなだらかな高域シェルフを二分探索で決め、大きい場面の 5 kHz 以上の比率を一般的な楽曲の中央値 <span class="m">-16.9 dB</span> に合わせます（持ち上げは最大 +4 dB）。そのあと、共振・シンバル・シャリシャリなどの抑えをすべて入れたマスターで同じ比率を測り直し、目標に届かなければ足りない分だけシェルフを上げて（最大 +2.5 dB、上げる方向のみ）ラウドネスを合わせ直します。削りすぎた高域を戻すと声の輪郭が出ます。シェルフを上げると 12 kHz 以上に元の音源のシュワシュワ（圧縮の揺れ）まで持ち上がるため、大きい場面の 12 kHz 以上が元の音源を超える分は 12 kHz シェルフで戻します（最大 -4 dB、音源より 0.5 dB 下を狙う）。バラードと暗い音源は対象外です。</li>
+  <li><b>5 kHz 以上</b>：なだらかな高域シェルフを二分探索で決め、大きい場面の 5 kHz 以上の比率を一般的な楽曲の中央値 <span class="m">-16.9 dB</span> に合わせます（持ち上げは最大 +4 dB）。そのあと、共振・シンバル・シャリシャリなどの抑えをすべて入れたマスターで同じ比率を測り直し、目標に届かなければ足りない分だけシェルフを上げて（最大 +2.5 dB、上げる方向のみ）ラウドネスを合わせ直します。削りすぎた高域を戻すと声の輪郭が出ます。シェルフを上げると 12 kHz 以上に元の音源のシュワシュワ（圧縮の揺れ）まで持ち上がるため、大きい場面の 12 kHz 以上が元の音源を超える分は 12 kHz シェルフで戻します（最大 -4 dB、音源より 0.5 dB 下を狙う）。バラードと暗い音源は対象外です。</li>
   <li><b>9〜10 kHz</b>：ラウドネスを固定した状態でマスターを実際にレンダリングし、大きい場面の 8.5〜10.5 kHz を 2 つの値で測ります（8.5 kHz ハイパスと 10.5 kHz ローパスの 2 段フィルター、2 ms 単位）。
     <ul>
       <li><b>量</b>（帯域の比率）：一般的な楽曲の上限 <span class="m">-26.6 dB</span> を 0.5 dB 以上超えたら、超えた分（最大 3 dB）だけシャリシャリ抑え（9.5 kHz）を深くし、高域シェルフは超過分の 0.3 倍だけ下げます（暗くしすぎないよう、主役はシャリシャリ抑え）。</li>
@@ -154,6 +154,8 @@
   <li><b>暗めの曲を暗くしすぎない</b>：バラードと とても暗い曲は高域を持ち上げませんが、大きい場面の 5 kHz 以上が元の音源より 3 dB 以上暗くなったときだけ、音源の 1.5 dB 下まで高域シェルフを戻します。また、5 kHz 以上やエア（12 kHz 以上）が基準の範囲の下限（P10）を下回ったときは、下限まで戻します。</li>
   <li><b>キックの出すぎ防止</b>：マスターの低域（150 Hz 以下）のピーク／RMS（0.4 秒ブロックの大きい半分の中央値）が元の音源を 0.2 dB 超えたら、パンチを超過分の 2 倍だけ下げ、1 dB 超えたらタイトさも 0.5 戻します。さらにマスターのキック帯域が基準の範囲の上限（<span class="m">12.17 dB</span>）を 0.2 dB 超えたままなら、超過分 ÷ 0.09（負のアタック 1 dB でクレストが約 0.09 dB 下がると実測）だけアタックをマイナスにして抑えます（最大 −4）。そのあとラウドネスを解き直します。</li>
   <li><b>こもりの補正</b>：大きい場面の 125〜500 Hz と 1〜4 kHz のエネルギー比が基準の範囲の上限（<span class="m">+8.1 dB</span>、35 曲の P90）を 0.3 dB 以上超えたら、125–250 / 250–500 Hz のうち出ている方の中心で、こもりベルを超過分だけ下げます（最大 −2 dB。同じ帯域に広帯域カットがあればその分を差し引く）。</li>
+  <li><b>シェルフの周波数</b>：固定ではなく、音源のどこが一般的な楽曲の中央値からずれているかで決めます。高域シェルフは 2–4k / 4–8k / 8–16k Hz のうち、上から続けて足りない帯域の一番下から始めます（8–16k だけ不足 → 8 kHz、4–16k → 5 kHz、2–16k → 3 kHz、上が足りていなければ 4.3 kHz）。低域シェルフは 20–60 / 60–125 / 125–250 Hz のうち、直したい向き（足りない・多い）のずれが最大の半分以上ある一番上の帯域までを覆います（48 / 100 / 200 Hz、なければ 90 Hz）。エアの 16 kHz と 12 kHz のガードは、聞こえ方の役割が決まった帯域なので固定のままです。</li>
+  <li><b>低域の出すぎ</b>：仕上がりのマスターで曲全体の低域／高域比（20–250 Hz ÷ 4–16 kHz）を測り直し、基準の範囲の上限（<span class="m">13.85 dB</span>、ヒップホップ・バラード・シティポップを除く 22 曲の P90。バラードは <span class="m">19.96 dB</span>）を 0.3 dB 以上超え、かつ音源の低域そのものが中央値より多いときだけ、低域シェルフを超過分だけ下げます（最大 −2 dB）。高域が足りないだけの暗い曲は下げません（高域シェルフ側で判断）。808・ピッチの動くサブベースは対象外です。そのあとラウドネスを解き直します。</li>
   <li>共振：周囲より +4 dB 以上突き出て鳴り続けるピークを狭く（Q 8）、大きい瞬間だけ、はみ出し分（突出量 − 2.5 dB、1〜4 dB）カットします。1/12 オクターブ以内のピークは 1 つのカットにまとめます。深く削ると声の艶が消えるので、はみ出し分だけにしています。バラードは浅め（最大 1.5 dB）。</li>
 </ol>
 
@@ -234,11 +236,11 @@
 <ul>
   <li><b>Tone EQ</b> (RBJ biquads):
     <ul>
-      <li>90 Hz low shelf, ±6 dB;</li>
+      <li>low shelf, 40–250 Hz (auto 48 / 90 / 100 / 200 Hz), ±6 dB;</li>
       <li>low bell, 40–120 Hz, Q 1.2;</li>
       <li>mud bell, 150–500 Hz, Q 1.0;</li>
       <li>low-mid 160 Hz (Q 1.2), round outline 1.3 kHz (Q 0.9) and point 3.8 kHz (Q 0.8) bells;</li>
-      <li>broad high shelf, 2–10 kHz, Q 0.45, -8 to +3 dB;</li>
+      <li>broad high shelf, 2–10 kHz (auto 3 / 4.3 / 5 / 8 kHz), Q 0.45, -8 to +3 dB;</li>
       <li>16 kHz air shelf;</li>
       <li>4 manual peaking bands (±12 dB, Q 0.3–10).</li>
     </ul>
@@ -302,7 +304,7 @@
       <li>very dark source → treble lift of +1 dB at most.</li>
     </ul>
   </li>
-  <li><b>Treble above 5 kHz</b>: the 4.3 kHz shelf is solved so the loud-part share above 5 kHz hits the typical median of -16.9 dB. After every loud-only bell is in place, the master is measured again; if it falls short, the shelf is raised by the missing amount (at most +2.5 dB, raise only) and the loudness re-locked, which brings back the outline of the voice. Raising the shelf also lifts the source's codec swirl above 12 kHz, so whatever the loud-part level above 12 kHz exceeds the source by is taken back with a 12 kHz shelf (at most -4 dB, aiming 0.5 dB under the source). Ballads and very dark sources are skipped.</li>
+  <li><b>Treble above 5 kHz</b>: the broad high shelf is solved so the loud-part share above 5 kHz hits the typical median of -16.9 dB. After every loud-only bell is in place, the master is measured again; if it falls short, the shelf is raised by the missing amount (at most +2.5 dB, raise only) and the loudness re-locked, which brings back the outline of the voice. Raising the shelf also lifts the source's codec swirl above 12 kHz, so whatever the loud-part level above 12 kHz exceeds the source by is taken back with a 12 kHz shelf (at most -4 dB, aiming 0.5 dB under the source). Ballads and very dark sources are skipped.</li>
   <li><b>9–10 kHz</b>:
     <ul>
       <li>The loudness-locked master is rendered and its loud parts are measured through an 8.5 kHz high-pass and 10.5 kHz low-pass (two stages each), in 2 ms chunks.</li>
@@ -314,6 +316,8 @@
   <li><b>Dark songs</b>: ballads and very dark songs get no high lift, unless the loud parts' >5 kHz share ends up 3 dB or more under the source; then the shelf comes back to 1.5 dB under the source. If the >5 kHz or air (12 kHz+) share falls under the reference range's floor (P10), it comes back up to the floor.</li>
   <li><b>Kick guard</b>: if the master's low band (below 150 Hz) peak/RMS (median of the louder half of 0.4 s blocks) is over the source's by more than 0.2 dB, the punch comes down by twice the excess (and the tightness by 0.5 above 1 dB). If the master's kick band is still more than 0.2 dB over the reference range top (12.17 dB), the attack goes negative by the excess ÷ 0.09 (measured: about 0.09 dB of crest per dB of negative attack), down to −4. Then the loudness is solved again.</li>
   <li><b>Muddiness</b>: if the loud parts' 125–500 Hz over 1–4 kHz energy ratio is 0.3 dB or more over the reference range top (+8.1 dB, P90 of 35 songs), the mud bell is cut by the excess (at most −2 dB, minus any broad cut already in that band) at the centre of whichever of 125–250 / 250–500 Hz sticks out more.</li>
+  <li><b>Shelf corners</b>: not fixed; they follow where the source departs from the typical median. The high shelf starts at the lowest of 2–4k / 4–8k / 8–16k Hz in the unbroken run of short bands from the top (only 8–16k short → 8 kHz, 4–16k → 5 kHz, 2–16k → 3 kHz, top not short → 4.3 kHz). The low shelf covers up to the highest of 20–60 / 60–125 / 125–250 Hz whose deviation in the direction being fixed is at least half the largest (48 / 100 / 200 Hz, otherwise 90 Hz). The 16 kHz air and 12 kHz guard shelves stay fixed: those bands have a set job.</li>
+  <li><b>Too much low end</b>: the finished master's whole-song low/high ratio (20–250 Hz over 4–16 kHz) is measured again. If it is 0.3 dB or more over the reference range top (13.85 dB, P90 of 22 songs without hip-hop, ballads and city pop; ballads 19.96 dB) and the source's lows themselves are above the typical median, the low shelf goes down by the excess (at most −2 dB). A song that is only short of highs is left to the high shelf. 808 / pitched sub bass is skipped. Then the loudness is solved again.</li>
   <li><b>Hi-hat tamer</b>: on when hits stick out over the reference (up to 6 dB, ballads included). The two measurements above are made without it; it is added afterwards, after the 11 kHz bell, and the loudness is solved again.</li>
   <li><b>8 kHz bell</b>: 3 dB (1.5 dB for bright sources), 200 ms release. The band's loudest 15 % is mostly crash cymbal ring, so it holds while the crash rings.</li>
   <li><b>Resonances</b>: persistent peaks ≥ +4 dB over their neighbourhood are cut narrowly (Q 8) on loud moments only, by the excess (prominence − 2.5 dB, 1–4 dB); peaks within 1/12 octave of each other share one cut. Deeper cuts took the gloss off the vocal, so only the excess is cut. Shallower for ballads (max 1.5 dB).</li>
