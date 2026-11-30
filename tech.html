@@ -165,7 +165,7 @@
 
 <h2 id="t8"><span class="n">08</span>ジャンルと好み</h2>
 <ul>
-  <li><b>ジャンル</b>：自動設定の上に重ねる層です。各ジャンルは目標（LUFS、低域／高域比、幅）と固定の性格付けを持ちます。音色と幅の動かし方は曲の診断値から決めます（例：低域／高域比の差 × 0.45 を低域シェルフに、× −0.35 を高域シェルフに、それぞれ ±3 / ±2.5 dB まで）。</li>
+  <li><b>ジャンル</b>：自動設定の上に重ねる層です。各ジャンルは目標（LUFS、低域／高域比、幅）と固定の性格付けを持ちます。音色と幅の動かし方は曲の診断値から決めます（例：低域／高域比の差 × 0.45 を低域シェルフに、× −0.35 を高域シェルフに、それぞれ ±3 / ±2.5 dB まで）。低域／高域比の目安は、35 曲を測った基準の範囲のジャンル別中央値から決めています（バンドポップ 12.2、アイドル系 10.5、シティポップ 15、バラード 14.5、ヒップホップ 19.5 dB など）。全 13 ジャンル。</li>
   <li><b>好み（スパイス）</b>：9 つの方向軸（±3 段）と 3 つの補正（0〜3 段）。1 段ごとに複数のスライダーを診断に応じた量だけ動かします。適用量は記録されるので、正確に元に戻せます。</li>
   <li><b>好みの学習</b>：書き出しのたびに、自動設定と最終設定の差を学習率 0.35 の移動平均で覚え、次の曲の自動設定に加えます。</li>
 </ul>
@@ -326,7 +326,7 @@
 
 <h2><span class="n">08</span>Genres, taste and learning</h2>
 <ul>
-  <li><b>Genres</b> are a layer on top of the auto settings. Their tone and width moves are sized from the diagnosis.</li>
+  <li><b>Genres</b> are a layer on top of the auto settings. Their tone and width moves are sized from the diagnosis. Each genre's low/high ratio target comes from the per-genre median of a 35-song reference range (band pop 12.2, dense idol pop 10.5, city pop 15, ballad 14.5, hip-hop 19.5 dB…). 13 genres.</li>
   <li><b>Taste</b>: 9 axes (±3 steps) and 3 fixes (0–3). The applied deltas are recorded, so undo is exact.</li>
   <li><b>Learning</b>: an exponential average (rate 0.35) of your final-minus-auto offsets, applied to the next song.</li>
 </ul>

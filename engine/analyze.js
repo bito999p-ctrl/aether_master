@@ -247,14 +247,17 @@ export function diagnose(L, R, fs, onProgress = () => {}) {
 
 // "Cut only what sticks out" (AIDAW excess_cuts.py, 2026-11-29: 「帯域で決め打ちで下げるんじゃなくて、出ているところを削る」).
 // Hann 8192 / hop 4096 on the mid, loud 30 % of frames (40-16k power):
-// - bands: share (dB of 20-16k) per major band, compared in prescribe with the major median (+2 dB margin);
+// - bands: share (dB of 20-16k) per major band; prescribe cuts above the reference p90 (+1 dB margin) and lifts
+//   lows only under the median (-2 dB);
 // - scale: the 8 strongest pitch classes (chroma 100 Hz-5 kHz), so resonance detection can keep the song's notes;
 // - sections: low-band share per 5 s window minus the song's own median over live windows (RMS >= median - 8 dB).
 //   A whole-song average hides a band that grows only in part of the song (指跡: 60-125 Hz from 2:50 on).
-export const MAJOR_BANDS = [[20, 60, -6.8], [60, 125, -6.6], [125, 250, -9.6], [250, 500, -9.5], [500, 1000, -10.2],
-  [1000, 2000, -10.6], [2000, 4000, -13.9], [4000, 8000, -17.6], [8000, 16000, -21.5]];
-// lowest share the majors reach per low band: a section cut never pushes a band below it
-export const MAJOR_MIN = [[20, 60, -9.3], [60, 125, -8.2], [125, 250, -13.4], [250, 500, -11.5]];
+// [lo, hi, median, p90]: 35 reference songs across 9 genres, measured with this function (2026-11-30,
+// D:\AIDAWData\mastering\major_refs\aether_diag_2026-11.json). Was a 6-song median + 2 dB.
+export const MAJOR_BANDS = [[20, 60, -6.6, -4.4], [60, 125, -5.8, -3.5], [125, 250, -8.8, -6.8], [250, 500, -11.0, -8.5],
+  [500, 1000, -10.6, -6.4], [1000, 2000, -11.4, -7.8], [2000, 4000, -14.2, -10.8], [4000, 8000, -18.2, -15.2], [8000, 16000, -21.8, -19.1]];
+// p10 of the same 35 per low band: a section cut never pushes a band below it
+export const MAJOR_MIN = [[20, 60, -12.5], [60, 125, -7.6], [125, 250, -11.0], [250, 500, -14.4]];
 export const SEC_WIN_S = 5;
 export function excessProfile(M, fs) {
   const n = 8192, hop = 4096, fft = new FFT(n), nb = n / 2 + 1, buf = new Float64Array(nb), df = fs / n;
@@ -284,7 +287,7 @@ export function excessProfile(M, fs) {
     for (let c = 0; c < 12; c++) ch[c] += chroma[t * 12 + c];
   }
   const out = {
-    bands: MAJOR_BANDS.map(([lo, hi, med], j) => ({ lo, hi, shareDb: +db(bp[j] / all).toFixed(2), medianDb: med })),
+    bands: MAJOR_BANDS.map(([lo, hi, med, p90], j) => ({ lo, hi, shareDb: +db(bp[j] / all).toFixed(2), medianDb: med, p90Db: p90 })),
     scale: Array.from({ length: 12 }, (_, c) => c).sort((a, b) => ch[b] - ch[a]).slice(0, 8).sort((a, b) => a - b),
     sections: [],
   };

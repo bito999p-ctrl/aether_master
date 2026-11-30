@@ -62,17 +62,18 @@ export function prescribe(d) {
     : coreHeavy ? tr(`低域の芯（${p.lowHz} Hz 付近）は一般的な楽曲の範囲内（中央値比 ${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB）→ 持ち上げない`, `The low-end core (around ${p.lowHz} Hz) is within the typical range (vs median ${overDb(coreBand) >= 0 ? '+' : ''}${overDb(coreBand).toFixed(1)} dB) → no lift`)
     : tr('ドラムが少ない → 低域ベルなし', 'Few drums → no low bell')));
   p.mudHz = 280; p.mudDb = 0;
-  // broad excess: loud-only bells on the bands above the major median + 2 dB (majors are a range, not a target),
+  // broad excess: loud-only bells on the bands above the reference p90 + 1 dB (35 songs, 9 genres; majors are a range, not a target),
   // by the excess, at most -2 dB. Above 4 kHz the shelf solve and the cymbal / fizz / 11k controls already
   // measure against typical masters, so only 20 Hz-4 kHz is handled here.
-  const broad = ex ? ex.bands.filter((b) => b.hi <= 4000 && overDb(b) - BROAD_MARGIN >= BROAD_MIN) : [];
+  const overTop = (b) => b.shareDb - (b.p90Db ?? b.medianDb + BROAD_MARGIN - BROAD_TOP_MARGIN); // > 0: above the p90
+  const broad = ex ? ex.bands.filter((b) => b.hi <= 4000 && overTop(b) - BROAD_TOP_MARGIN >= BROAD_MIN) : [];
   const broadBells = broad.map((b) => {
-    const hz = Math.round(Math.sqrt(b.lo * b.hi)), depth = +Math.min(BROAD_CAP, overDb(b) - BROAD_MARGIN).toFixed(1);
+    const hz = Math.round(Math.sqrt(b.lo * b.hi)), depth = +Math.min(BROAD_CAP, overTop(b) - BROAD_TOP_MARGIN).toFixed(1);
     return { id: `band${hz}`, label: tr(`出すぎ ${b.lo}–${b.hi} Hz`, `Excess ${b.lo}–${b.hi} Hz`), hz, q: b.lo < 60 ? 1.0 : 1.4, depth, ratio: 1.5, att: 10, rel: 150, on: true };
   });
   if (!ex) why('mudDb', tr('帯域バランスを測れなかった → 帯域カットなし', 'Band balance could not be measured → no band cuts'));
-  else if (broadBells.length) why('band', tr(`一般的な楽曲の範囲（中央値 +${BROAD_MARGIN} dB）を超えて出ている帯域だけ、大きい瞬間に超えた分を削る: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}`,
-    `Only bands above the typical range (median +${BROAD_MARGIN} dB) are cut, by the excess, at loud moments: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overDb(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}`));
+  else if (broadBells.length) why('band', tr(`基準の範囲（35 曲の上位 10 % +${BROAD_TOP_MARGIN} dB）を超えて出ている帯域だけ、大きい瞬間に超えた分を削る: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz 上限比 +${overTop(b).toFixed(1)} dB → ${-broadBells[i].depth} dB`).join(' / ')}`,
+    `Only bands above the reference range (top 10 % of 35 songs +${BROAD_TOP_MARGIN} dB) are cut, by the excess, at loud moments: ${broad.map((b, i) => `${b.lo}–${b.hi} Hz +${overTop(b).toFixed(1)} dB over the top → ${-broadBells[i].depth} dB`).join(' / ')}`));
   else why('band', tr('20 Hz〜4 kHz に一般的な楽曲の範囲を超えて出ている帯域はない → 帯域カットなし', 'Nothing in 20 Hz–4 kHz sticks out beyond the typical range → no band cuts'));
   // section-only low-band cuts: a low band that rises > SEC_RISE dB over the song's own median for >= SEC_MIN s
   // (2 of 3 windows) is cut there by (rise - SEC_RISE), at most SEC_CAP, never below the majors' minimum share.
@@ -222,7 +223,8 @@ export function prescribe(d) {
   return { params: p, reasons, decisions };
 }
 
-const BROAD_MARGIN = 2, BROAD_CAP = 2, BROAD_MIN = 0.5; // cut only beyond median + 2 dB; ignore cuts under 0.5 dB
+// lift lows only under median - 2 dB; cut only beyond p90 + 1 dB (same rule as excess_cuts.py since 2026-11-30); ignore cuts under 0.5 dB
+const BROAD_MARGIN = 2, BROAD_TOP_MARGIN = 1, BROAD_CAP = 2, BROAD_MIN = 0.5;
 const NOTE_CENTS = 20;
 const HARSH_GROWTH = 6, BASS_CAP = 1.5;
 const SECTION_RANGE = [2.39, 8.81], GLUE_CAP = 2.5; // section-loudness spread p10/p90 of the reference masters (dB)
