@@ -395,6 +395,23 @@ export function tameAir(auto, x) {
   return { ...out, params: p, reasons };
 }
 
+// High bells off by default (2026-12-01, 白昼夢ミューート 「面で圧が強い」「平面みたい」): the 8k / 9.5k / 11k loud-only
+// bells held the 8-12 kHz band down so its up-and-down movement (10 ms level, p99 - median) was 3.3 dB under the
+// source; with them off it was within 0.3 dB. Faster releases made it worse (-4.2), slower attacks barely helped
+// (-3.0), mid-only bells kept the movement low and sounded phasey. The user chose the bells-off version (cymbal
+// attacks still rounded by HfSoft). They stay in the list with their measured depth, switched off, so a song that
+// still clanks can turn them on. Runs after every other high decision, which were measured with the bells in.
+const HIGH_BELLS = ['high', 'fizz', 'top'];
+export function restHighBells(auto) {
+  const p = structuredClone(auto.params);
+  let n = 0;
+  for (const d of p.dyn) if (HIGH_BELLS.includes(d.id) && d.on) { d.on = false; n++; }
+  if (!n) return auto;
+  return { ...auto, params: p, reasons: [...auto.reasons, { key: 'dyn', text: tr(
+    '高域のベル（8k・9.5k・11k）は最初はオフ（高音の動きが平らになり面で圧が出るため。金物のアタックは金物丸めで抑える）。カンカンが気になる曲はオンにできる',
+    'High bells (8k / 9.5k / 11k) start off (they flattened the highs into a wall; cymbal attacks are rounded by the softener). Turn them on if a song still clanks') }] };
+}
+
 // Highs by range (2026-11-29, 「出すぎた分だけ」): no static shelf on the source. Measured on the finished master
 // (m = Session.masterHf, every bell in) against the loud-part shares of the user's 34 approved masters (p10..p90;
 // ballads have their own, darker range):
