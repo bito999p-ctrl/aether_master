@@ -327,6 +327,7 @@ export function sectionRises(sections, win = 5) {
 // Measured on the master, not the source (MC: 4.8 source, 3.9 master). Ballads read high only
 // because they are sparse, so they are left alone; dark songs get it (full peak cuts).
 export const TOP_CAP = 4.3;
+const TOP_MIN = -4; // floor of the 12 kHz guard (top12Db); dropped by mistake in 2093359 (the branch threw), restored
 export const AIR_CAP = -26.6;
 export const SPIKE_CAP = 11.1;
 // 9.5k fizz and 11.3k grit stay two bells: one bell between them (10-10.3 kHz) or at 11.3 kHz only
