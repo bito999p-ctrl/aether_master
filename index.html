@@ -273,6 +273,8 @@
   .fd .val { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
   .fd.changed .val { color: var(--mc); font-weight: 600; }
   .fd.changed .l { color: var(--text); }
+  .fd.auto .l, .rackhelp .au { color: var(--cyan); }
+  .fd.auto .l::before, .rackhelp .au::before { content: "● "; font-size: 8px; vertical-align: 2px; }
   .fd .rs { padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--muted); visibility: hidden; }
   .fd.changed .rs { visibility: visible; }
   .fd.off .l, .fd.off .val { opacity: .45; }
@@ -487,7 +489,7 @@
       <div class="infocols"><div><h3>診断</h3><div id="diag"></div></div><div><h3>自動設定の理由</h3><ul id="reasons"></ul></div></div>
     </details>
     <div class="rackbar">
-      <p class="rackhelp">動かすとすぐ音が変わります。<span class="tk"></span> はオートの位置。<b>↺</b> かラベルのダブルクリックでオートに戻ります。各モジュールの <b>ON／OFF</b> スイッチで素通しにできます</p>
+      <p class="rackhelp">動かすとすぐ音が変わります。<span class="tk"></span> はオートの位置。<b>↺</b> かラベルのダブルクリックでオートに戻ります。各モジュールの <b>ON／OFF</b> スイッチで素通しにできます。<span class="au">水色の名前</span>は自動設定がこの曲用に動かしたところ（カーソルを乗せると理由）</p>
       <span class="rackbtns"><button id="allOff" title="全モジュールを素通しにして、ゼロから自分で組む（音量合わせのリミッターだけ残ります）">すべてバイパス</button><button id="allOn">すべてON</button></span>
     </div>
     <div id="groups"></div>

@@ -1,7 +1,7 @@
 // UI: decode -> worker (analyze / auto / loudness lock / export) + worklet (live preview).
 import { learnPrefs } from './engine/prescribe.js';
 import { GROUPS } from './engine/controls.js';
-import { MasterChain } from './engine/chain.js';
+import { MasterChain, DEFAULTS } from './engine/chain.js';
 import { Spectrum } from './spectrum.js';
 import { EqGraph, BAND_COL } from './eqgraph.js';
 import { AXES, FIXES, MAX_LEVEL, recommend, applyDeltas, describe } from './engine/spices.js';
@@ -234,12 +234,13 @@ const MOD_IDS = ['tone', 'eq', 'dyn', 'punch', 'glue', 'color', 'stereo'];
 
 // A fader: label / value on top, a track filled from 0 (or the minimum) with a tick at the auto value.
 // log: frequency faders move on a log scale (input position 0..1000)
-function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, dyn, parent } = {}) {
+// why: the auto pass moved this fader off its neutral value (label in cyan, the reasons in the tooltip)
+function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, dyn, parent, why } = {}) {
   const toPos = (v) => (log ? Math.round(1000 * Math.log(v / min) / Math.log(max / min)) : v);
   const fromPos = (x) => (log ? Math.round(min * Math.pow(max / min, x / 1000)) : x);
   const frac = (v) => Math.min(1, Math.max(0, (toPos(v) - toPos(min)) / (toPos(max) - toPos(min))));
   const zero = !log && min < 0 && max > 0 ? frac(0) : 0;
-  const row = document.createElement('div'); row.className = 'fd';
+  const row = document.createElement('div'); row.className = 'fd' + (why ? ' auto' : '');
   const top = document.createElement('div'); top.className = 'fd-top';
   let cb = null, gr = null;
   if (dyn) {
@@ -247,7 +248,7 @@ function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, 
     cb.onchange = () => { snapshot(); dyn.on = cb.checked; show(); pushParams(); requestSolve(); };
     top.append(cb);
   }
-  const lab = Object.assign(document.createElement('span'), { className: 'l', textContent: label, title: tr(`${label}（ダブルクリックでオートに戻す）`, `${label} (double-click to reset to auto)`) });
+  const lab = Object.assign(document.createElement('span'), { className: 'l', textContent: label, title: tr(`${label}（ダブルクリックでオートに戻す）`, `${label} (double-click to reset to auto)`) + (why ? '\n\n' + tr('自動設定で変更: ', 'Set by the auto pass: ') + why : '') });
   top.append(lab);
   if (dyn) { gr = document.createElement('span'); gr.className = 'grb'; gr.innerHTML = '<i></i>'; top.append(gr); }
   const reset = Object.assign(document.createElement('button'), { className: 'rs', textContent: '↺', title: tr(`オートに戻す（${+(+autoVal).toFixed(2)}${unit}）`, `Reset to auto (${+(+autoVal).toFixed(2)}${unit})`) });
@@ -284,6 +285,20 @@ function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, 
   return r;
 }
 
+// Reasons the auto pass gave for a key ('' if none). Tone lines are reasoned under 'notch'.
+const whyOf = (auto, key) => auto.reasons.filter((r) => r.key === key || (key === 'notchDb' && r.key === 'notch')).map((r) => r.text).join(' / ');
+// The auto pass changed this control: its value is off the neutral default (the line-cut depth counts when lines were cut).
+// A frequency or Q whose band gain is 0 changes nothing, so it only counts with its gain.
+const GAIN_OF = { bassHz: 'bassDb', lowHz: 'lowDb', mudHz: 'mudDb', highHz: 'highShelfDb', eq1Hz: 'eq1Db', eq1Q: 'eq1Db', eq2Hz: 'eq2Db', eq2Q: 'eq2Db', eq3Hz: 'eq3Db', eq3Q: 'eq3Db', eq4Hz: 'eq4Db', eq4Q: 'eq4Db' };
+function autoWhy(auto, key) {
+  const a = auto.params;
+  if (GAIN_OF[key] && !a[GAIN_OF[key]]) return '';
+  const moved = key === 'notchDb' ? (a.notches || []).length > 0
+    : typeof DEFAULTS[key] === 'number' && typeof a[key] === 'number' && Math.abs(a[key] - DEFAULTS[key]) > 1e-6
+      && !(/Db$/.test(key) && a[key] === 0); // a gain the auto pass set to 0 (“no cut needed”) is not a change to the sound
+  return moved ? whyOf(auto, key) || tr('この曲に合わせて自動で調整', 'adjusted for this song by the auto pass') : '';
+}
+
 function buildUI(auto) {
   const g = $('groups'); g.innerHTML = ''; mods.length = 0;
   for (const k of Object.keys(rows)) delete rows[k];
@@ -292,14 +307,14 @@ function buildUI(auto) {
   for (const d of cur.dyn) {
     const a = start.dyn.find((x) => x.id === d.id);
     const k = a.fast ? 'fast' : 'depth'; // the hi-hat band's amount is its jump detector
-    fader(md, 'dyn:' + d.id, d.label, 0, 6, 0.1, 'dB', () => d[k], (v) => { d[k] = v; }, a[k], { dyn: d });
+    fader(md, 'dyn:' + d.id, d.label, 0, 6, 0.1, 'dB', () => d[k], (v) => { d[k] = v; }, a[k], { dyn: d, why: a.on !== false && a[k] > 0 ? whyOf(auto, 'dyn:' + d.id) || tr('この曲用に自動で入れた帯域', 'band added for this song by the auto pass') : '' });
   }
   for (const [title, defs] of GROUPS) {
     const meta = MODS[title] || { color: '#858d9e', sub: '' };
     const mod = makeModule(g, meta, title);
-    if (title === GROUPS[1][0]) { buildEq(mod, defs); continue; }
+    if (title === GROUPS[1][0]) { buildEq(mod, defs, auto); continue; }
     for (const [key, label, min, max, step, unit, log] of defs) {
-      fader(mod, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { log });
+      fader(mod, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { log, why: autoWhy(auto, key) });
     }
   }
   $('reasons').innerHTML = auto.reasons.map((r) => `<li>${r.text} <span class="k">${r.key}</span></li>`).join('');
@@ -315,7 +330,7 @@ function buildUI(auto) {
 
 const fmtHz = (f) => (f >= 1000 ? `${+(f / 1000).toFixed(f < 10000 ? 2 : 1)}k` : `${Math.round(f)}`) + 'Hz';
 // manual EQ: the graph + band tabs, with the selected band's three faders below
-function buildEq(mod, defs) {
+function buildEq(mod, defs, auto) {
   const cv = document.createElement('canvas'); cv.className = 'eqg';
   const tabs = document.createElement('div'); tabs.className = 'btabs';
   mod.body.classList.add('eqbody');
@@ -328,7 +343,7 @@ function buildEq(mod, defs) {
     const box = document.createElement('div'); box.className = 'bfaders';
     mod.body.append(box);
     for (const [key, label, min, max, step, unit, log] of defs.filter((d) => d[0].startsWith(`eq${k}`))) {
-      fader(mod, key, label.replace(/^(バンド\d |Band \d )/, ''), min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { log, parent: box });
+      fader(mod, key, label.replace(/^(バンド\d |Band \d )/, ''), min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { log, parent: box, why: autoWhy(auto, key) });
     }
     groups.push({ t, box, k });
   }
@@ -665,5 +680,5 @@ function translateStatic() {
   for (let n; (n = w.nextNode());) { const k = n.nodeValue.trim(); if (EN[k]) n.nodeValue = n.nodeValue.replace(k, EN[k]); }
   for (const el of document.querySelectorAll('[title],[placeholder],[aria-label]'))
     for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v && EN[v]) el.setAttribute(a, EN[v]); }
-  document.querySelector('.rackhelp').innerHTML = 'Changes are heard immediately. <span class="tk"></span> marks the auto position. <b>↺</b> or double-clicking a label resets to auto. Each module\'s <b>ON/OFF</b> switch bypasses it';
+  document.querySelector('.rackhelp').innerHTML = 'Changes are heard immediately. <span class="tk"></span> marks the auto position. <b>↺</b> or double-clicking a label resets to auto. Each module\'s <b>ON/OFF</b> switch bypasses it. <span class="au">Cyan names</span> were moved by the auto pass for this song (hover for why)';
 }
