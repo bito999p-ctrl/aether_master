@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Sonografica. All rights reserved.
 // Diagnosis -> slider settings ("処方箋"). 2-mix port of chain_j.auto_prescription:
 // same rules and lessons, with stem-specific moves replaced by mix-level ones.
-import { DEFAULTS } from './chain.js';
+import { DEFAULTS, boostAt } from './chain.js';
 import { design } from './filters.js';
 import { tr } from './i18n.js';
 
@@ -401,6 +401,29 @@ export function tameAir(auto, x) {
 // (-3.0), mid-only bells kept the movement low and sounded phasey. The user chose the bells-off version (cymbal
 // attacks still rounded by HfSoft). They stay in the list with their measured depth, switched off, so a song that
 // still clanks can turn them on. Runs after every other high decision, which were measured with the bells in.
+// 10-12.5 kHz over 8-10 kHz (2026-12-02, 「10kあたりがずっと痛い」): majors fall off above 10 kHz (35 songs:
+// 10-12.5k share minus 8-10k share p10 / p50 / p90 = -3.3 / -1.9 / +0.6, max +1.5); 8 of 12 Suno sources rise
+// (白昼夢 +2.3, loop demo 2 +4.1). A static Q4 bell at 10.5 kHz cut down to the majors' median: on 白昼夢 a
+// -4 dB cut sounded better than notching only the codec tone lines (「他の高音が綺麗に聞こえた」).
+export const TEN_AIM = -1.9, TEN_MAX = 4, TEN_HZ = 10500, TEN_Q = 4;
+function tenTilt(spec, p, fs) {
+  let a = 0, b = 0;
+  spec.hz.forEach((f, i) => { const e = 10 ** ((spec.db[i] + boostAt(p, f, fs)) / 10); if (f >= 8000 && f < 10000) a += e; else if (f >= 10000 && f < 12500) b += e; });
+  return a > 0 && b > 0 ? 10 * Math.log10(b / a) : null;
+}
+export function tameTen(auto, spec, fs) {
+  if (!spec) return auto;
+  const p = structuredClone(auto.params);
+  const t0 = tenTilt(spec, p, fs);
+  if (t0 == null || t0 <= TEN_AIM + 0.3) return { ...auto, decisions: { ...auto.decisions, tenTiltDb: t0 == null ? null : +t0.toFixed(1) } };
+  Object.assign(p, { eq4Hz: TEN_HZ, eq4Q: TEN_Q });
+  let lo = 0, hi = TEN_MAX;
+  for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; p.eq4Db = -x; if (tenTilt(spec, p, fs) < TEN_AIM) hi = x; else lo = x; }
+  p.eq4Db = -(+hi.toFixed(1));
+  return { ...auto, params: p, decisions: { ...auto.decisions, tenTiltDb: +t0.toFixed(1) }, reasons: [...auto.reasons, { key: 'eq4', text: tr(
+    `大きい場面で 10〜12.5 kHz が 8〜10 kHz より ${t0.toFixed(1)} dB（一般的な楽曲は ${TEN_AIM} dB、高い方へ下がっていく）→ 10.5 kHz を広めに ${hi.toFixed(1)} dB 下げる（ずっと鳴っている 10k の痛さを取る）`,
+    `Loud-part 10-12.5 kHz sits ${t0.toFixed(1)} dB vs 8-10 kHz (typical masters ${TEN_AIM} dB, falling) → static ${hi.toFixed(1)} dB bell at 10.5 kHz (Q4)`) }] };
+}
 const HIGH_BELLS = ['high', 'fizz', 'top'];
 export function restHighBells(auto) {
   const p = structuredClone(auto.params);
