@@ -111,53 +111,6 @@ export class Punch {
 }
 
 // ---------------------------------------------------------------------------
-// Cymbal-attack softener (2026-12-01, 愚者愚者ハッピーエンド 0:54 「金物の音が尖ってる」): complementary split
-// (low = LP2(x) at splitHz, high = x - low, sum exact), and only the first few ms of each jump in the high band
-// come down. Fast env 0.3 / 8 ms over a slow follower of it (15 / 120 ms); each hit that jumps more than `sens` dB
-// gets (jump - sens) * 0.75 dB, at most `amountDb`, held and let go in `rel` ms. Keyed on jumps, not level, so
-// quiet passages are caught too; ringing cymbals and the tone of the band are left alone. User chose 4 dB.
-// sens 1 -> 3 (user picked 「控えめ」): sens 1 moved 8-12k with every beat on Awaken Revolution 2:20-2:50
-// (wobble 0.19 -> 0.73, swish risk); sens 3 = 0.41 and still takes ~2 dB of 5-10k crest off 愚者 0:50-0:56.
-export class HfSoft {
-  constructor(fs) {
-    this.fs = fs;
-    this.lp = new Biquad(2);
-    this.fe = 0; this.se = 0; this.h = 0; this.g = 1; this.gr = 0;
-    this.set({ splitHz: 5000, amountDb: 0, sens: 3, rel: 60 });
-  }
-  set(p) {
-    this.p = { ...this.p, ...p };
-    const fs = this.fs;
-    this.lp.set('lowpass', fs, this.p.splitHz, 0.7071);
-    this.fa = coef(0.3, fs); this.fr = coef(8, fs); this.sa = coef(15, fs); this.sr = coef(120, fs);
-    this.cr = 1 - Math.pow(1 - coef(this.p.rel, fs), 8);
-    this.on = this.p.amountDb > 0.01;
-  }
-  process(L, R, n) {
-    if (!this.on) { this.gr = 0; return; }
-    const { amountDb, sens } = this.p, lp = this.lp, fa = this.fa, fr = this.fr, sa = this.sa, sr = this.sr, cr = this.cr;
-    let fe = this.fe, se = this.se, h = this.h, g = this.g;
-    for (let i = 0; i < n; i++) {
-      const xl = L[i], xr = R[i];
-      const hl = xl - lp.tick(xl, 0), hr = xr - lp.tick(xr, 1);
-      const m = 0.5 * (hl + hr), d = m * m;
-      fe += (d > fe ? fa : fr) * (d - fe);
-      se += (fe > se ? sa : sr) * (fe - se);
-      if ((i & 7) === 0) {
-        const x = 10 * Math.log10((fe + 1e-20) / (se + 1e-20)) - sens;
-        const t = x > 0 ? Math.min(amountDb, x * 0.75) : 0;
-        h = t > h ? t : h + cr * (t - h);
-        g = dbToLin(-h);
-      }
-      L[i] += (g - 1) * hl;
-      R[i] += (g - 1) * hr;
-    }
-    this.fe = fe; this.se = se; this.h = h; this.g = g; this.gr = h;
-  }
-  reset() { this.fe = this.se = this.h = this.gr = 0; this.g = 1; this.lp.reset(); }
-}
-
-// ---------------------------------------------------------------------------
 // Glue compressor (Kotelnikov-like): feed-forward, stereo-linked, sidechain
 // high-passed, dual detection (RMS body + peak), soft knee, program release.
 export class Glue {

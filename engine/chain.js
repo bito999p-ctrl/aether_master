@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Sonografica. All rights reserved.
 // The mastering chain (2-mix port of the AIDAW "J" chain):
-// input trim -> HPF -> tone EQ -> dynamic bells -> cymbal-attack softener -> low punch
+// input trim -> HPF -> tone EQ -> dynamic bells -> low punch
 // -> M/S presence -> glue comp -> colour -> space -> stereo -> true-peak limiter.
 import { Biquad, design, dbToLin } from './filters.js';
-import { DynBand, Punch, Glue, HfSoft } from './dynamics.js';
+import { DynBand, Punch, Glue } from './dynamics.js';
 import { Color, Space, Stereo } from './color.js';
 import { Limiter, PeakSource } from './limiter.js';
 
@@ -31,7 +31,6 @@ export const DEFAULTS = {
   //   optional transient detector: fast (max dB), sens, fratio, frel, cap}
   dyn: [],
   punchDb: 0, tightDb: 0, lowGainDb: 0, punchMakeupDb: 0,
-  hfSoftDb: 0, // cymbal-attack softener above 5 kHz (max dB per hit); 0 = off
   presenceDb: 0,
   // glueDepth (dB on the loud 15%): when set, Session.calibrate solves glueThr for it; null = manual glueThr
   glueDepth: null, glueThr: -22, glueRatio: 1.25, glueAttack: 30, glueRelPeak: 125, glueRelRms: 250,
@@ -54,7 +53,7 @@ function effective(p) {
   const e = { ...p };
   if (o.tone) Object.assign(e, { sections: [], hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });
   if (o.eq) Object.assign(e, { eq1Db: 0, eq2Db: 0, eq3Db: 0, eq4Db: 0 });
-  if (o.dyn) Object.assign(e, { dyn: [], hfSoftDb: 0 });
+  if (o.dyn) e.dyn = [];
   if (o.punch) Object.assign(e, { punchDb: 0, tightDb: 0, lowGainDb: 0, punchMakeupDb: 0 });
   if (o.glue) e.glueRatio = 1;
   if (o.color) Object.assign(e, { colorDrive: 0, spaceMix: 0 });
@@ -101,7 +100,6 @@ export class MasterChain {
     this.sec = Array.from({ length: MAX_SECTIONS }, () => new SectionBand(fs));
     this.pos = 0; // input sample position on the song timeline (section automation)
     this.punch = new Punch(fs);
-    this.hfsoft = new HfSoft(fs);
     this.stereo = new Stereo(fs);
     this.glue = new Glue(fs);
     this.color = new Color(fs);
@@ -145,7 +143,6 @@ export class MasterChain {
         fast, sens: d.sens ?? 1, fratio: d.fratio ?? 4, frel: d.frel ?? 40, cap: d.cap ?? 8, on: true });
     }
     for (let i = 0; i < MAX_SECTIONS; i++) this.sec[i].set((p.sections || [])[i]);
-    this.hfsoft.set({ amountDb: p.hfSoftDb || 0 });
     this.punch.set({ attackDb: p.punchDb, sustainDb: p.tightDb, lowGainDb: p.lowGainDb, makeupDb: p.punchMakeupDb });
     this.stereo.set({ monoHz: p.monoHz, width: p.width, presenceDb: p.presenceDb });
     this.glue.set({ thr: p.glueThr, ratio: p.glueRatio, attack: p.glueAttack, releasePeak: p.glueRelPeak, releaseRms: p.glueRelRms });
@@ -166,7 +163,6 @@ export class MasterChain {
     for (const b of this.sec) if (b.on) b.process(L, R, n, this.pos);
     this.pos += n;
     for (const d of this.dyn) d.process(L, R, n);
-    this.hfsoft.process(L, R, n);
     this.punch.process(L, R, n);
     this.glue.process(L, R, n);
     this.color.process(L, R, n);
@@ -188,7 +184,7 @@ export class MasterChain {
     [...this.hpf, ...Object.values(this.eq)].forEach((b) => b.reset());
     this.dyn.forEach((d) => d.reset());
     this.sec.forEach((b) => b.reset());
-    [this.punch, this.hfsoft, this.stereo, this.glue, this.color, this.space, this.limiter].forEach((m) => m.reset());
+    [this.punch, this.stereo, this.glue, this.color, this.space, this.limiter].forEach((m) => m.reset());
   }
 }
 
