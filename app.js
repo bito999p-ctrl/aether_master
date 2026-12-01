@@ -77,6 +77,7 @@ function onWorker(m) {
     sendBypass(); // target may have changed: keep the matched A/B level in step
     spec.setLtas(m.ltas);
     cur.punchMakeupDb = m.params.punchMakeupDb;
+    cur.glueThr = m.params.glueThr; // the glue amount is solved into a threshold: without this the slider did nothing
     for (const d of cur.dyn) { const s = m.params.dyn.find((x) => x.id === d.id); if (s) d.thr = s.thr; }
     pushParams();
     if (solveQueued) { solveQueued = false; sendSolve(); } else { $('solving').textContent = ''; busy(null); }
