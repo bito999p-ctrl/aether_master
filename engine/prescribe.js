@@ -115,6 +115,11 @@ export function prescribe(d) {
   p.punchDb = kShort > 0 ? +clamp(Math.round(kShort / PUNCH_PER_UNIT * 2) / 2, 0.5, pCap).toFixed(1) : 0;
   p.tightDb = sparseDrums || ballad || p.punchDb < 0 ? 0 : +(-0.375 * p.punchDb).toFixed(2);
   p.lowGainDb = dense || sparseDrums || ballad || p.punchDb < 0 ? 0 : +(0.25 * p.punchDb).toFixed(2);
+  // cymbal attacks (2026-12-01, 愚者愚者ハッピーエンド 0:54 「金物の音が尖ってる」; user chose 4 dB of the trials).
+  // Keyed on jumps of the band above 5 kHz, so it works whatever the level caps say; ringing and tone stay.
+  p.hfSoftDb = HF_SOFT_DB;
+  why('hfSoftDb', tr(`5 kHz より上の音の立ち上がり（金物のアタック）だけを最大 ${HF_SOFT_DB} dB 丸める。鳴り続ける部分と音色はそのまま`,
+    `Only the first few ms of each hit above 5 kHz (cymbal attacks) are rounded, up to ${HF_SOFT_DB} dB; sustained sound and tone are left alone`));
   const capWhy = is808 ? tr('808 の胴鳴りを残すため上限 3', '808: capped at 3 to keep the 808 body') : dense ? tr('密な音源なので上限 1.5', 'dense source: capped at 1.5')
     : sparseDrums || ballad ? tr('ドラムがまばら／バラードなので上限 1.5、余韻は締めない', 'sparse drums / ballad: capped at 1.5, tails not tightened') : tr('上限 4', 'cap 4');
   why('punchDb', kc == null ? tr('キックの強さを測れなかった → パンチなし', 'Kick strength could not be measured → no punch')
@@ -272,6 +277,7 @@ const NOTE_CENTS = 20;
 const HARSH_GROWTH = 6, BASS_CAP = 1.5;
 const SECTION_RANGE = [2.39, 8.81], GLUE_CAP = 2.5; // section-loudness spread p10/p90 of the reference masters (dB)
 const KICK_RANGE = [8.21, 12.17], PUNCH_PER_UNIT = 0.05; // kick crest p10/p90 of the reference masters (dB)
+const HF_SOFT_DB = 4; // cymbal-attack softener, max dB per hit (user's pick of the 2026-12-01 trials)
 // softening: kick crest drop per dB of negative attack on loudness-locked masters (2026-11-30: -6 dB -> -0.54 / -0.51 dB
 // on two songs, so ~0.09), at most -KICK_SOFT_MAX
 export const KICK_SOFT_EFF = 0.09, KICK_SOFT_MAX = 4;
@@ -327,6 +333,7 @@ export function sectionRises(sections, win = 5) {
 // Measured on the master, not the source (MC: 4.8 source, 3.9 master). Ballads read high only
 // because they are sparse, so they are left alone; dark songs get it (full peak cuts).
 export const TOP_CAP = 4.3;
+const TOP_MIN = -4; // floor of the 12 kHz guard (top12Db); dropped by mistake in 2093359, restored 2026-11-30
 export const AIR_CAP = -26.6;
 export const SPIKE_CAP = 11.1;
 // 9.5k fizz and 11.3k grit stay two bells: one bell between them (10-10.3 kHz) or at 11.3 kHz only
@@ -686,7 +693,7 @@ function pct(a, p) {
 
 // ---------------------------------------------------------------- preferences
 // The user's typical deviation from the auto settings, learned per slider.
-export const PREF_KEYS = ['bassDb', 'lowDb', 'mudDb', 'lowMidDb', 'outlineDb', 'pointDb', 'highShelfDb', 'airDb', 'punchDb', 'tightDb', 'lowGainDb', 'presenceDb',
+export const PREF_KEYS = ['bassDb', 'lowDb', 'mudDb', 'lowMidDb', 'outlineDb', 'pointDb', 'highShelfDb', 'airDb', 'punchDb', 'tightDb', 'lowGainDb', 'hfSoftDb', 'presenceDb',
   'glueDepth', 'colorDrive', 'spaceMix', 'width', 'monoHz', 'targetLufs'];
 
 export function applyPrefs(params, prefs) {

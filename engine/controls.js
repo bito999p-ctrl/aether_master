@@ -26,6 +26,7 @@ export const GROUPS = [
     ['punchDb', tr('アタック (低域)', 'Attack (lows)'), -6, 10, 0.1, 'dB'],
     ['tightDb', tr('余韻の締め', 'Tail tightening'), -4, 0, 0.1, 'dB'],
     ['lowGainDb', tr('低域レベル', 'Low level'), -2, 3, 0.1, 'dB'],
+    ['hfSoftDb', tr('金物の立ち上がり丸め (5k以上)', 'Cymbal attack softening (above 5k)'), 0, 8, 0.1, 'dB'],
   ]],
   [tr('グルー', 'Glue'), [
     ['glueDepth', tr('かかり量（大きい所）', 'Amount (loud parts)'), 0, 6, 0.1, 'dB'],
