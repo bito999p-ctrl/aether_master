@@ -5,7 +5,8 @@ import { renderOffline, renderLimiter, boostAt } from './chain.js';
 import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd, lowHigh } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, tameLow, restHighBells, tameTen, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
+import { toneLines } from './tonelines.js';
+import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -22,6 +23,7 @@ export class Session {
     this.diag = diagnose(this.L, this.R, this.fs, onProgress);
     this.diag.kickCrestDb = kickCrest(this.M, this.fs);
     this.diag.microCrestDb = microCrest(this.M, this.fs);
+    this.diag.tenLines = toneLines(this.M, this.fs);
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
     return this.diag;
   }
@@ -41,7 +43,8 @@ export class Session {
     step(tameLow(auto, this.masterLh(p), this.diag.loudSpec));
     step(tameKick(auto, this.kickExcess(p)));
     step(restHighBells(auto));
-    step(tameTen(auto, this.diag.loudSpec, this.fs));
+    step(pinTen(auto, this.diag.tenLines));
+    if (!auto.decisions.tenLines) step(tameTen(auto, this.diag.loudSpec, this.fs));
     return { auto, params: p };
   }
 

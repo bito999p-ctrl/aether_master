@@ -424,6 +424,23 @@ export function tameTen(auto, spec, fs) {
     `大きい場面で 10〜12.5 kHz が 8〜10 kHz より ${t0.toFixed(1)} dB（一般的な楽曲は ${TEN_AIM} dB、高い方へ下がっていく）→ 10.5 kHz を広めに ${hi.toFixed(1)} dB 下げる（ずっと鳴っている 10k の痛さを取る）`,
     `Loud-part 10-12.5 kHz sits ${t0.toFixed(1)} dB vs 8-10 kHz (typical masters ${TEN_AIM} dB, falling) → static ${hi.toFixed(1)} dB bell at 10.5 kHz (Q4)`) }] };
 }
+// Codec tone lines near 10.4 and 12.2-12.4 kHz (2026-12-02, 「10kあたりがずっと痛い」): Suno sources carry steady pure
+// lines there (+8-13 dB over their ±150 Hz neighbourhood in most loud frames). The user compared, on 白昼夢 and
+// loop demo 2: a broad Q4 -4 dB bell at 10.5 kHz, the same plus a sharp 12k cut, and only two sharp cuts (Q15,
+// -8 dB) on the strongest line near 10.4k and near 12.2-12.4k. The two sharp cuts won on both songs, so songs
+// with such lines get the sharp cuts instead of tameTen's broad bell; songs without them keep the broad bell.
+export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 15, PIN_DB = -8;
+export function pinTen(auto, lines) {
+  if (!lines || !lines.length) return auto;
+  const picks = PIN_ZONES.map(([a, b]) => lines.filter((l) => l.hz >= a && l.hz < b).sort((x, y) => y.promDb - x.promDb)[0]).filter(Boolean);
+  if (!picks.length) return auto;
+  const p = structuredClone(auto.params);
+  picks.forEach((l, i) => Object.assign(p, { [`eq${3 + i}Hz`]: l.hz, [`eq${3 + i}Q`]: PIN_Q, [`eq${3 + i}Db`]: PIN_DB }));
+  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB）`).join('・');
+  return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'eq4', text: tr(
+    `大きい場面でずっと鳴っている高い音程の線 ${list} → それぞれ鋭く（Q${PIN_Q}）${-PIN_DB} dB 下げる（10k あたりの痛さを取る）`,
+    `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB)`).join(', ')} → sharp Q${PIN_Q} ${PIN_DB} dB cuts`) }] };
+}
 const HIGH_BELLS = ['high', 'fizz', 'top'];
 export function restHighBells(auto) {
   const p = structuredClone(auto.params);
