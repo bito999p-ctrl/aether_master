@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Sonografica. All rights reserved.
 // Diagnosis -> slider settings ("処方箋"). 2-mix port of chain_j.auto_prescription:
 // same rules and lessons, with stem-specific moves replaced by mix-level ones.
-import { DEFAULTS, boostAt } from './chain.js';
+import { DEFAULTS, boostAt, MAX_NOTCH } from './chain.js';
 import { design } from './filters.js';
 import { tr } from './i18n.js';
 
@@ -424,22 +424,34 @@ export function tameTen(auto, spec, fs) {
     `大きい場面で 10〜12.5 kHz が 8〜10 kHz より ${t0.toFixed(1)} dB（一般的な楽曲は ${TEN_AIM} dB、高い方へ下がっていく）→ 10.5 kHz を広めに ${hi.toFixed(1)} dB 下げる（ずっと鳴っている 10k の痛さを取る）`,
     `Loud-part 10-12.5 kHz sits ${t0.toFixed(1)} dB vs 8-10 kHz (typical masters ${TEN_AIM} dB, falling) → static ${hi.toFixed(1)} dB bell at 10.5 kHz (Q4)`) }] };
 }
-// Codec tone lines near 10.4 and 12.2-12.4 kHz (2026-12-02, 「10kあたりがずっと痛い」): Suno sources carry steady pure
-// lines there (+8-13 dB over their ±150 Hz neighbourhood in most loud frames). The user compared, on 白昼夢 and
-// loop demo 2: a broad Q4 -4 dB bell at 10.5 kHz, the same plus a sharp 12k cut, and only two sharp cuts (Q15,
-// -8 dB) on the strongest line near 10.4k and near 12.2-12.4k. The two sharp cuts won on both songs, so songs
-// with such lines get the sharp cuts instead of tameTen's broad bell; songs without them keep the broad bell.
+// Codec tone lines around 10 kHz (2026-12-02, 「10kあたりがずっと痛い」): Suno sources carry steady pure
+// lines at round frequencies (9200, 9600, 10368, 11200, 11600, 12200, 12400 Hz ...) standing +6-14 dB over their
+// ±150 Hz neighbourhood in most loud frames, at the same frequencies in songs of different keys (not song notes:
+// most sit 20-48 cents off the scale). The user compared, on 白昼夢 and loop demo 2: a broad Q4 -4 dB bell at
+// 10.5 kHz, the same plus a sharp 12k cut, and only sharp cuts (Q15, -8 dB) on the strongest line near 10.4k and
+// near 12.3k (PIN_ZONES); the sharp cuts won (5 of 5 songs). Then the user asked to cut every such line
+// ("同じような線があれば削る", without a listening test). The zone picks keep the approved Q15 cut; every other
+// line from PIN_LO to PIN_HI gets a narrower Q40 cut (Q15 on all of them averaged -5 dB over 9-13 kHz on
+// Awaken: a broad darkening, not a line cut). Lines closer than PIN_GAP to an earlier pick are covered by it.
+// Songs without lines keep tameTen's broad bell.
 export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 15, PIN_DB = -8;
+export const PIN_LO = 9000, PIN_HI = 13000, PIN_GAP = 300, LINE_Q = 40;
 export function pinTen(auto, lines) {
   if (!lines || !lines.length) return auto;
-  const picks = PIN_ZONES.map(([a, b]) => lines.filter((l) => l.hz >= a && l.hz < b).sort((x, y) => y.promDb - x.promDb)[0]).filter(Boolean);
+  const byProm = [...lines].filter((l) => l.hz >= PIN_LO && l.hz < PIN_HI).sort((x, y) => y.promDb - x.promDb);
+  const picks = PIN_ZONES.map(([a, b]) => byProm.find((l) => l.hz >= a && l.hz < b)).filter(Boolean).map((l) => ({ ...l, q: PIN_Q }));
+  for (const l of byProm) {
+    if (picks.length >= MAX_NOTCH) break;
+    if (!picks.some((q) => Math.abs(q.hz - l.hz) < PIN_GAP)) picks.push({ ...l, q: LINE_Q });
+  }
   if (!picks.length) return auto;
+  picks.sort((x, y) => x.hz - y.hz);
   const p = structuredClone(auto.params);
-  picks.forEach((l, i) => Object.assign(p, { [`eq${3 + i}Hz`]: l.hz, [`eq${3 + i}Q`]: PIN_Q, [`eq${3 + i}Db`]: PIN_DB }));
-  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB）`).join('・');
-  return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'eq4', text: tr(
-    `大きい場面でずっと鳴っている高い音程の線 ${list} → それぞれ鋭く（Q${PIN_Q}）${-PIN_DB} dB 下げる（10k あたりの痛さを取る）`,
-    `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB)`).join(', ')} → sharp Q${PIN_Q} ${PIN_DB} dB cuts`) }] };
+  p.notches = picks.map((l) => ({ hz: l.hz, q: l.q, db: PIN_DB }));
+  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB, Q${l.q}）`).join('・');
+  return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'notch', text: tr(
+    `大きい場面でずっと鳴っている高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（10k あたりの痛さを取る）`,
+    `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB, Q${l.q})`).join(', ')} → sharp ${PIN_DB} dB cuts`) }] };
 }
 const HIGH_BELLS = ['high', 'fizz', 'top'];
 export function restHighBells(auto) {
