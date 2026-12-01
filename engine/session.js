@@ -6,6 +6,7 @@ import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
 import { toneLines } from './tonelines.js';
+import { hfHitShare } from './dynamics.js';
 import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
@@ -25,6 +26,7 @@ export class Session {
     this.diag.microCrestDb = microCrest(this.M, this.fs);
     this.diag.tenLines = toneLines(this.M, this.fs, PIN_LO, PIN_HI);
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
+    this.diag.hfHitPct = hfHitShare(this.M, this.fs);
     return this.diag;
   }
   auto() { return prescribe(this.diag); }

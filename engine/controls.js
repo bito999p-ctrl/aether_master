@@ -16,6 +16,7 @@ export const GROUPS = [
     ['highHz', tr('高域シェルフ 周波数', 'High shelf freq'), 2000, 10000, 100, 'Hz'],
     ['highShelfDb', tr('高域シェルフ', 'High shelf'), -8, 3, 0.1, 'dB'],
     ['airDb', tr('エア (16k)', 'Air (16k)'), -4, 5, 0.1, 'dB'],
+    ['notchDb', tr('細い線を削る強さ (9〜13k のピー音)', 'Tone-line cut depth (9-13k)'), 0, 12, 0.1, 'dB'],
   ]],
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)'), [1, 2, 3, 4].flatMap((k) => [
     [`eq${k}Hz`, tr(`バンド${k} 周波数`, `Band ${k} freq`), 20, 20000, 1, 'Hz', true],

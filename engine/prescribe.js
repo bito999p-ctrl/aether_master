@@ -117,9 +117,18 @@ export function prescribe(d) {
   p.lowGainDb = dense || sparseDrums || ballad || p.punchDb < 0 ? 0 : +(0.25 * p.punchDb).toFixed(2);
   // cymbal attacks (2026-12-01, 愚者愚者ハッピーエンド 0:54 「金物の音が尖ってる」; user chose 4 dB of the trials).
   // Keyed on jumps of the band above 5 kHz, so it works whatever the level caps say; ringing and tone stay.
-  p.hfSoftDb = HF_SOFT_DB;
-  why('hfSoftDb', tr(`5 kHz より上の音の立ち上がり（金物のアタック）だけを最大 ${HF_SOFT_DB} dB 丸める。鳴り続ける部分と音色はそのまま`,
-    `Only the first few ms of each hit above 5 kHz (cymbal attacks) are rounded, up to ${HF_SOFT_DB} dB; sustained sound and tone are left alone`));
+  // Sized per song (2026-12-02, 「ちゃんと必要なものだけに絞ってる？」): by the share of time a 4 dB softener would take
+  // more than 2 dB off. Under HF_HIT_LO % → off; HF_HIT_HI % and over (愚者 3.1 %) → the full HF_SOFT_DB.
+  const hp = d.hfHitPct;
+  p.hfSoftDb = hp == null ? HF_SOFT_DB : Math.round(clamp((hp - HF_HIT_LO) / (HF_HIT_HI - HF_HIT_LO), 0, 1) * HF_SOFT_DB * 2) / 2;
+  const hpTxt = hp == null ? '' : hp.toFixed(1);
+  why('hfSoftDb', hp == null
+    ? tr(`5 kHz より上の音の立ち上がり（金物のアタック）だけを最大 ${HF_SOFT_DB} dB 丸める。鳴り続ける部分と音色はそのまま`,
+      `Only the first few ms of each hit above 5 kHz (cymbal attacks) are rounded, up to ${HF_SOFT_DB} dB; sustained sound and tone are left alone`)
+    : p.hfSoftDb === 0
+      ? tr(`金物の鋭いアタックが少ない（曲の ${hpTxt} %）→ 金物のアタックは丸めない`, `Few sharp cymbal attacks (${hpTxt} % of the song) → cymbal attacks left alone`)
+      : tr(`金物の鋭いアタックが曲の ${hpTxt} % → 5 kHz より上の立ち上がりだけを最大 ${p.hfSoftDb} dB 丸める（${HF_HIT_HI} % 以上で ${HF_SOFT_DB} dB）。鳴り続ける部分と音色はそのまま`,
+        `Sharp cymbal attacks in ${hpTxt} % of the song → only hit onsets above 5 kHz rounded, up to ${p.hfSoftDb} dB (${HF_SOFT_DB} dB from ${HF_HIT_HI} %); sustained sound and tone left alone`));
   const capWhy = is808 ? tr('808 の胴鳴りを残すため上限 3', '808: capped at 3 to keep the 808 body') : dense ? tr('密な音源なので上限 1.5', 'dense source: capped at 1.5')
     : sparseDrums || ballad ? tr('ドラムがまばら／バラードなので上限 1.5、余韻は締めない', 'sparse drums / ballad: capped at 1.5, tails not tightened') : tr('上限 4', 'cap 4');
   why('punchDb', kc == null ? tr('キックの強さを測れなかった → パンチなし', 'Kick strength could not be measured → no punch')
@@ -278,6 +287,7 @@ const HARSH_GROWTH = 6, BASS_CAP = 1.5;
 const SECTION_RANGE = [2.39, 8.81], GLUE_CAP = 2.5; // section-loudness spread p10/p90 of the reference masters (dB)
 const KICK_RANGE = [8.21, 12.17], PUNCH_PER_UNIT = 0.05; // kick crest p10/p90 of the reference masters (dB)
 const HF_SOFT_DB = 4; // cymbal-attack softener, max dB per hit (user's pick of the 2026-12-01 trials)
+const HF_HIT_LO = 0.5, HF_HIT_HI = 3; // % of 10 ms blocks over 2 dB: below LO → off, from HI → HF_SOFT_DB
 // softening: kick crest drop per dB of negative attack on loudness-locked masters (2026-11-30: -6 dB -> -0.54 / -0.51 dB
 // on two songs, so ~0.09), at most -KICK_SOFT_MAX
 export const KICK_SOFT_EFF = 0.09, KICK_SOFT_MAX = 4;
@@ -447,10 +457,10 @@ export function pinTen(auto, lines) {
   if (!picks.length) return auto;
   picks.sort((x, y) => x.hz - y.hz);
   const p = structuredClone(auto.params);
-  p.notches = picks.map((l) => ({ hz: l.hz, q: l.q, db: PIN_DB }));
+  p.notches = picks.map((l) => ({ hz: l.hz, q: l.q })); p.notchDb = -PIN_DB; // strength: Tone slider notchDb
   const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB, Q${l.q}）`).join('・');
   return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'notch', text: tr(
-    `大きい場面でずっと鳴っている高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（10k あたりの痛さを取る）`,
+    `大きい場面でずっと鳴っている高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（10k あたりの痛さを取る。強さはトーンの「細い線を削る強さ」で変えられる）`,
     `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB, Q${l.q})`).join(', ')} → sharp ${PIN_DB} dB cuts`) }] };
 }
 const HIGH_BELLS = ['high', 'fizz', 'top'];

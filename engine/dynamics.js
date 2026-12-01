@@ -157,6 +157,19 @@ export class HfSoft {
   reset() { this.fe = this.se = this.h = this.gr = 0; this.g = 1; this.lp.reset(); }
 }
 
+// Share (%) of 10 ms blocks in which HfSoft at 4 dB takes more than 2 dB off: how often the song has
+// sharp cymbal attacks. Prescription uses it to size hfSoftDb per song.
+export function hfHitShare(M, fs) {
+  const h = new HfSoft(fs); h.set({ amountDb: 4 });
+  const B = Math.round(fs / 100), l = new Float32Array(B), r = new Float32Array(B);
+  let n = 0, hit = 0;
+  for (let i = 0; i + B <= M.length; i += B) {
+    l.set(M.subarray(i, i + B)); r.set(l);
+    h.process(l, r, B); n++; if (h.gr > 2) hit++;
+  }
+  return n ? 100 * hit / n : 0;
+}
+
 // ---------------------------------------------------------------------------
 // Glue compressor (Kotelnikov-like): feed-forward, stereo-linked, sidechain
 // high-passed, dual detection (RMS body + peak), soft knee, program release.
