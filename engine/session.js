@@ -5,8 +5,9 @@ import { renderOffline, renderLimiter, boostAt } from './chain.js';
 import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd, lowHigh } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
-import { toneLines } from './tonelines.js';
+import { toneScan } from './tonelines.js';
 import { hfHitShare } from './dynamics.js';
+import { tr } from './i18n.js';
 import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
@@ -24,7 +25,7 @@ export class Session {
     this.diag = diagnose(this.L, this.R, this.fs, onProgress);
     this.diag.kickCrestDb = kickCrest(this.M, this.fs);
     this.diag.microCrestDb = microCrest(this.M, this.fs);
-    this.diag.tenLines = toneLines(this.M, this.fs, PIN_LO, PIN_HI);
+    { const t = toneScan(this.M, this.fs, PIN_LO, PIN_HI); this.diag.tenLines = t.lines; this.diag.tenSecLines = t.section; }
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
     this.diag.hfHitPct = hfHitShare(this.M, this.fs);
     return this.diag;
@@ -34,19 +35,35 @@ export class Session {
   // The whole auto pass (browser worker and Node harness): prescribe, lock loudness, then the master-measured
   // fixes, each followed by one re-solve: 9-10k fizz / 11k grit (tameAir), over-cut or too-dark highs
   // (liftHigh), lows over the reference range (tameLow), kick harder than the source (tameKick). Returns { auto, params }.
+  // onProgress(f, text): f = share of the whole auto pass (0-1), text = which step runs now. The loudness solve
+  // runs again after every check that changed the settings, so without the step name the bar looked like the
+  // same 0-100 % loudness job repeating (user 2026-12-02 「同じことをずっと繰り返してる感じ」).
   autoMaster(prefs, onProgress = () => {}) {
     let auto = this.auto();
-    const solve = () => { const p = this.calibrate(applyPrefs(auto.params, prefs)); p.driveDb = this.solveLoudness(p, onProgress); return p; };
-    let p = solve();
-    const step = (next) => { const changed = next.params !== auto.params; auto = next; if (changed) p = solve(); };
-    step(tameAir(auto, this.airExcess(p)));
-    step(liftHigh(auto, this.masterHf(p), this.diag.loudSpec, this.diag.hfLoud && this.diag.hfLoud.above12kDb));
-    if (auto.decisions.brightAimDb != null) step(trimBright(auto, this.masterHf(p)));
-    step(tameLow(auto, this.masterLh(p), this.diag.loudSpec));
-    step(tameKick(auto, this.kickExcess(p)));
-    step(restHighBells(auto));
-    step(pinTen(auto, this.diag.tenLines));
-    if (!auto.decisions.tenLines) step(tameTen(auto, this.diag.loudSpec, this.fs));
+    const checks = [
+      [tr('空気感（16k 以上）の出すぎ', 'air band (16k+) excess'), (a, p) => tameAir(a, this.airExcess(p))],
+      [tr('高域の暗さ', 'too-dark highs'), (a, p) => liftHigh(a, this.masterHf(p), this.diag.loudSpec, this.diag.hfLoud && this.diag.hfLoud.above12kDb)],
+      [tr('高域の明るさ', 'too-bright highs'), (a, p) => (a.decisions.brightAimDb != null ? trimBright(a, this.masterHf(p)) : a)],
+      [tr('低域のふくらみ', 'low-end bloom'), (a, p) => tameLow(a, this.masterLh(p), this.diag.loudSpec)],
+      [tr('キックの出すぎ', 'kick excess'), (a, p) => tameKick(a, this.kickExcess(p))],
+      [tr('高域の抑え', 'high-band bells'), (a) => restHighBells(a)],
+      [tr('ピー音（9〜13k の細い線）', 'tone lines (9-13k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
+      [tr('10k 付近の痛さ', '10k harshness'), (a) => (a.decisions.tenLines ? a : tameTen(a, this.diag.loudSpec, this.fs))],
+    ];
+    const T = checks.length + 1;
+    const say = (i, text) => (f) => onProgress((i + Math.min(1, Math.max(0, f))) / T, `${tr('自動設定', 'Auto')} ${i + 1}/${T}${tr('：', ': ')}${text}`);
+    // first solve: whole song, exact. Re-solves after a fix: drive from the 8 excerpts (+ the offset measured at
+    // the first solve) and only the song render the next check needs; render() trims the last 0.1 LU anyway.
+    const solve = (i, text, fast) => { const p = this.calibrate(applyPrefs(auto.params, prefs)); p.driveDb = this.solveLoudness(p, say(i, text), { fast, withPre: true }); return p; };
+    let p = solve(0, tr('音量を目標に合わせ中', 'matching the target loudness'), false);
+    checks.forEach(([name, check], k) => {
+      const i = k + 1;
+      say(i, tr(`${name}を確認中`, `checking ${name}`))(0);
+      const next = check(auto, p);
+      const changed = next.params !== auto.params;
+      auto = next;
+      if (changed) p = solve(i, tr(`${name}を直したので、その音で聴き直し中`, `fixed ${name}, re-checking with it`), true);
+    });
     return { auto, params: p };
   }
 
@@ -140,7 +157,9 @@ export class Session {
   // The first solve uses the whole song. fast (re-solves after edits): solve on 8 short excerpts
   // (≈5x quicker) and add back the excerpt/full difference measured at the first solve.
   // The first full solve starts from the excerpt answer, so it needs only 1-2 whole-song passes.
-  solveLoudness(params, onProgress = () => {}, { fast = false } = {}) {
+  // withPre (with fast): also render the whole-song pre for these params, so the auto checks can measure the
+  // master, but skip the whole-song drive search (auto pass re-solves, 2026-12-02: about a third of each re-solve).
+  solveLoudness(params, onProgress = () => {}, { fast = false, withPre = false } = {}) {
     const key = preKey(params);
     const hasEx = !!this.excerptSpans();
     let exDrive = null;
@@ -149,7 +168,13 @@ export class Session {
       if (key !== c.preKey) { c.pre = this.renderExcerptPre(params); c.preKey = key; c.preLufs = integrated(c.pre.L, c.pre.R, this.fs); }
       if (fast && this.exOffset != null) {
         const guess = params.driveDb ? params.driveDb - this.exOffset : null;
-        return +(this.solveOn(c.pre, c.preLufs, params, guess, 0.03, undefined, this.exSlope) + this.exOffset).toFixed(2);
+        const d = +(this.solveOn(c.pre, c.preLufs, params, guess, 0.03, undefined, this.exSlope) + this.exOffset).toFixed(2);
+        if (withPre && key !== this.preKey) {
+          this.pre = renderOffline(this.L, this.R, this.fs, params, { stage: 'pre', onProgress: (f) => onProgress(0.2 + 0.8 * f) });
+          this.preKey = key;
+          this.preLufs = integrated(this.pre.L, this.pre.R, this.fs);
+        }
+        return d;
       }
       onProgress(0.05);
       exDrive = this.solveOn(c.pre, c.preLufs, params, null, 0.01);

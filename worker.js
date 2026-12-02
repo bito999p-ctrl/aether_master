@@ -14,7 +14,7 @@ self.onmessage = (e) => {
       s = new Session(m.L, m.R, m.fs);
       const diag = s.analyze(progress(tr('解析', 'Analysing')));
       // auto prescription + master-measured fixes (fizz / grit, over-cut or too-dark highs, kick guard)
-      const { auto, params: p } = s.autoMaster(m.prefs, progress(tr('ラウドネス', 'Loudness')));
+      const { auto, params: p } = s.autoMaster(m.prefs, (f, text) => post('progress', { stage: text, text, f }));
       post('analyzed', { diag: { ...diag, sectionLufs: undefined }, auto, params: p,
         ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });
     } else if (m.type === 'solve') {

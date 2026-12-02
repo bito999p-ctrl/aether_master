@@ -58,7 +58,7 @@ async function loadFile(file) {
 // ------------------------------------------------------------------ worker
 let solveBusy = false, solveQueued = false, solveTimer = 0, exportFormat = '';
 function onWorker(m) {
-  if (m.type === 'progress') { progress(m.f); busy(m.stage === tr('ラウドネス', 'Loudness') ? tr('ラウドネスを合わせています…', 'Matching loudness…') : `${m.stage}${tr('中…', '…')}`, m.f); return status(`${m.stage} ${Math.round(m.f * 100)}%`); }
+  if (m.type === 'progress') { progress(m.f); busy(m.text ? `${m.text}…` : m.stage === tr('ラウドネス', 'Loudness') ? tr('ラウドネスを合わせています…', 'Matching loudness…') : `${m.stage}${tr('中…', '…')}`, m.f); return status(`${m.stage} ${Math.round(m.f * 100)}%`); }
   if (m.type === 'error') { console.error(m.message); status(tr('エラー: ', 'Error: ') + m.message.split('\n')[0]); solveBusy = false; busy(null); return; }
   if (m.type === 'analyzed') {
     diag = m.diag; lastAuto = m.auto; rawAuto = m.auto.params; start = { ...m.params, off: {} }; cur = structuredClone(start); solvedAt = targetKey();

@@ -445,14 +445,20 @@ export function tameTen(auto, spec, fs) {
 // Awaken: a broad darkening, not a line cut). Lines closer than PIN_GAP to an earlier pick are covered by it.
 // 2026-12-02.6 (user 「広くて無駄なとこを削ってるんだったらもっと細く」): zone picks Q15 -> Q40 too. Measured on 10 zone
 // lines: the line itself drops -8.0 dB either way (lines drift sd <= 5 Hz), the +-700 Hz around it -2.8 -> -1.0 dB.
+// 2026-12-02.7 (おんなじ: 11616 / 12800 Hz left 「シャリシャリ」 around 2:20; the user picked the clip that cut them too):
+// part-song lines (tonelines.js toneScan .section) are picked after the whole-song lines, PIN_GAP 300 -> 150 Hz
+// (300 was set for the old Q15 bells, which covered their neighbours; a Q40 bell is ~250 Hz wide at -3 dB, so a
+// line 200 Hz away stayed, e.g. Awaken 10366 next to 10200), MAX_NOTCH 8 -> 10.
 // Songs without lines keep tameTen's broad bell.
 export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 40, PIN_DB = -8;
-export const PIN_LO = 9000, PIN_HI = 13000, PIN_GAP = 300, LINE_Q = 40;
-export function pinTen(auto, lines) {
-  if (!lines || !lines.length) return auto;
-  const byProm = [...lines].filter((l) => l.hz >= PIN_LO && l.hz < PIN_HI).sort((x, y) => y.promDb - x.promDb);
+export const PIN_LO = 9000, PIN_HI = 13000, PIN_GAP = 150, LINE_Q = 40;
+export function pinTen(auto, lines, section = []) {
+  if (!(lines && lines.length) && !(section && section.length)) return auto;
+  const inBand = (l) => l.hz >= PIN_LO && l.hz < PIN_HI;
+  const byProm = [...(lines || [])].filter(inBand).sort((x, y) => y.promDb - x.promDb);
+  const secProm = [...(section || [])].filter(inBand).sort((x, y) => y.promDb - x.promDb).map((l) => ({ ...l, section: true }));
   const picks = PIN_ZONES.map(([a, b]) => byProm.find((l) => l.hz >= a && l.hz < b)).filter(Boolean).map((l) => ({ ...l, q: PIN_Q }));
-  for (const l of byProm) {
+  for (const l of [...byProm, ...secProm]) {
     if (picks.length >= MAX_NOTCH) break;
     if (!picks.some((q) => Math.abs(q.hz - l.hz) < PIN_GAP)) picks.push({ ...l, q: LINE_Q });
   }
@@ -460,10 +466,10 @@ export function pinTen(auto, lines) {
   picks.sort((x, y) => x.hz - y.hz);
   const p = structuredClone(auto.params);
   p.notches = picks.map((l) => ({ hz: l.hz, q: l.q })); p.notchDb = -PIN_DB; // strength: Tone slider notchDb
-  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB, Q${l.q}）`).join('・');
+  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB${l.section ? '、曲の一部' : ''}, Q${l.q}）`).join('・');
   return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'notch', text: tr(
-    `大きい場面でずっと鳴っている高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（10k あたりの痛さを取る。強さはトーンの「細い線を削る強さ」で変えられる）`,
-    `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB, Q${l.q})`).join(', ')} → sharp ${PIN_DB} dB cuts`) }] };
+    `大きい場面で鳴り続ける高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（10k あたりの痛さを取る。強さはトーンの「細い線を削る強さ」で変えられる）`,
+    `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB${l.section ? ', part of the song' : ''}, Q${l.q})`).join(', ')} → sharp ${PIN_DB} dB cuts`) }] };
 }
 const HIGH_BELLS = ['high', 'fizz', 'top'];
 export function restHighBells(auto) {

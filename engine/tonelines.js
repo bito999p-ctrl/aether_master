@@ -26,29 +26,56 @@ function power(n) {
 const db = (p) => 10 * Math.log10(p + 1e-30);
 const med = (a) => { const s = Float64Array.from(a).sort(); return s[s.length >> 1]; };
 
-// Lines between lo and hi Hz: { hz, promDb, persist } sorted by prominence.
-export function toneLines(M, fs, lo = 9500, hi = 13000, n = 32768) {
-  const df = fs / n, half = Math.round(150 / df), k0 = Math.floor(lo / df) - half - 30, k1 = Math.ceil(hi / df) + half + 30;
-  const fft = power(n), hop = n / 2, nf = Math.floor((M.length - n) / hop);
-  if (nf < 4) return [];
-  const fr = [], tot = [];
-  for (let i = 0; i < nf; i++) { const r = fft(M, i * hop, k0, k1); fr.push(r.band); tot.push(r.tot); }
-  const thr = Float64Array.from(tot).sort()[Math.floor(0.7 * nf)];
-  const loud = fr.filter((_, i) => tot[i] >= thr), K = k1 - k0;
-  const mean = new Float64Array(K);
-  for (const f of loud) for (let k = 0; k < K; k++) mean[k] += f[k] / loud.length;
+// Lines in a set of frames: local max >= 6 dB over the ±150 Hz median of the mean spectrum, and >= 6 dB over its
+// ±28-bin median in at least `minPersist` of the frames.
+function detect(F, k0, df, half, lo, hi, minPersist) {
+  const K = F[0].length, mean = new Float64Array(K);
+  for (const f of F) for (let k = 0; k < K; k++) mean[k] += f[k] / F.length;
   const d = Array.from(mean, db), out = [];
   for (let k = half + 30; k < K - half - 30; k++) {
     const hz = (k + k0) * df; if (hz < lo || hz >= hi) continue;
+    if (!(d[k] >= d[k - 1] && d[k] > d[k + 1])) continue;
     const prom = d[k] - med(d.slice(k - half, k + half + 1));
-    if (!(prom >= 6 && d[k] >= d[k - 1] && d[k] > d[k + 1])) continue;
+    if (!(prom >= 6)) continue;
     let hit = 0;
-    for (const f of loud) {
+    for (const f of F) {
       const pk = Math.max(f[k - 2], f[k - 1], f[k], f[k + 1], f[k + 2]);
       const nb = []; for (let j = k - 28; j < k + 28; j++) nb.push(db(f[j]));
       if (db(pk) - med(nb) >= 6) hit++;
     }
-    if (hit / loud.length >= 0.5) out.push({ hz: Math.round(hz), promDb: +prom.toFixed(1), persist: +(hit / loud.length).toFixed(2) });
+    if (hit / F.length >= minPersist) out.push({ hz: Math.round(hz), promDb: +prom.toFixed(1), persist: +(hit / F.length).toFixed(2) });
   }
-  return out.sort((a, b) => b.promDb - a.promDb);
+  return out;
 }
+
+// 2026-12-02.7 (おんなじ, 「2分20秒ぐらいのあたりが一番きつく…シャリシャリ」): some lines only stand out in part of the
+// song (11616 Hz at 2:10-2:30, +8 dB there, persist 0.4; 12800 Hz near threshold over the whole song), so the
+// whole-song view misses them. Section lines: the same test per 20 s window (hop 10 s, all frames of the window
+// except silence 20 dB under the song's median), persist >= 0.4; a line counts when it shows in >= 2 windows
+// (within 8 Hz) and reaches >= 8 dB in one of them. On 13 test songs this adds 0-4 lines (creamsoda, gusha: none).
+export const SEC_WIN_S = 20, SEC_PERSIST = 0.4, SEC_MIN_WINDOWS = 2, SEC_MIN_PROM = 8;
+
+// { lines: whole-song lines sorted by prominence, section: part-song lines { hz, promDb (max over windows), windows } }
+export function toneScan(M, fs, lo = 9500, hi = 13000, n = 32768) {
+  const df = fs / n, half = Math.round(150 / df), k0 = Math.floor(lo / df) - half - 30, k1 = Math.ceil(hi / df) + half + 30;
+  const fft = power(n), hop = n / 2, nf = Math.floor((M.length - n) / hop);
+  if (nf < 4) return { lines: [], section: [] };
+  const fr = [], tot = [];
+  for (let i = 0; i < nf; i++) { const r = fft(M, i * hop, k0, k1); fr.push(r.band); tot.push(r.tot); }
+  const sorted = Float64Array.from(tot).sort(), thr = sorted[Math.floor(0.7 * nf)];
+  const lines = detect(fr.filter((_, i) => tot[i] >= thr), k0, df, half, lo, hi, 0.5).sort((a, b) => b.promDb - a.promDb);
+  const quiet = sorted[nf >> 1] * 1e-2, W = Math.round(SEC_WIN_S * fs / hop), S = W >> 1, sec = [];
+  for (let a = 0; a < Math.max(1, nf - W + 1); a += S) {
+    const F = []; for (let i = a; i < Math.min(nf, a + W); i++) if (!(tot[i] < quiet)) F.push(fr[i]);
+    if (F.length < (W >> 1)) continue;
+    for (const l of detect(F, k0, df, half, lo, hi, SEC_PERSIST)) {
+      const s = sec.find((x) => Math.abs(x.hz - l.hz) <= 8);
+      if (s) { s.windows++; s.promDb = Math.max(s.promDb, l.promDb); } else sec.push({ hz: l.hz, promDb: l.promDb, windows: 1 });
+    }
+  }
+  const section = sec.filter((s) => s.windows >= SEC_MIN_WINDOWS && s.promDb >= SEC_MIN_PROM).sort((a, b) => b.promDb - a.promDb);
+  return { lines, section };
+}
+
+// Whole-song lines between lo and hi Hz: { hz, promDb, persist } sorted by prominence.
+export function toneLines(M, fs, lo = 9500, hi = 13000, n = 32768) { return toneScan(M, fs, lo, hi, n).lines; }

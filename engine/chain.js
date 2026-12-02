@@ -9,7 +9,7 @@ import { Limiter, PeakSource } from './limiter.js';
 
 export const MAX_DYN = 14;
 export const MAX_SECTIONS = 8;
-export const MAX_NOTCH = 8;
+export const MAX_NOTCH = 10;
 
 export const DEFAULTS = {
   inputDb: 0,
