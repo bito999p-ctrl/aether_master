@@ -9,7 +9,7 @@ import { Limiter, PeakSource } from './limiter.js';
 
 export const MAX_DYN = 14;
 export const MAX_SECTIONS = 8;
-export const MAX_NOTCH = 24;
+export const MAX_NOTCH = 10;
 
 export const DEFAULTS = {
   inputDb: 0,
@@ -29,7 +29,7 @@ export const DEFAULTS = {
   eq3Hz: 2500, eq3Db: 0, eq3Q: 1.4,
   eq4Hz: 8000, eq4Db: 0, eq4Q: 1.4,
   // static sharp cuts set by the auto pass (steady codec tone lines): [{hz, q}], up to MAX_NOTCH, each cut by notchDb
-  notches: [], notchDb: 12,
+  notches: [], notchDb: 8,
   // dynamic bells: {id, label, hz, q, depth (dB on loud 15%), ratio, att, rel, thr (calibrated), on,
   //   optional transient detector: fast (max dB), sens, fratio, frel, cap}
   dyn: [],
@@ -90,7 +90,7 @@ export function boostAt(params, f, fs) {
   add('highshelf', 16000, 0.7071, p.airDb);
   add('highshelf', 12000, 0.7071, p.top12Db || 0);
   for (let k = 1; k <= 4; k++) add('peaking', p[`eq${k}Hz`], p[`eq${k}Q`], p[`eq${k}Db`]);
-  for (const nt of (p.notches || []).slice(0, MAX_NOTCH)) add('peaking', nt.hz, nt.q, -(p.notchDb ?? 12));
+  for (const nt of (p.notches || []).slice(0, MAX_NOTCH)) add('peaking', nt.hz, nt.q, -(p.notchDb ?? 8));
   add('peaking', 3000, 0.7, p.presenceDb);
   return g;
 }
@@ -140,7 +140,7 @@ export class MasterChain {
     this.eq.air.set('highshelf', fs, 16000, 0.7071, p.airDb);
     this.eq.top.set('highshelf', fs, 12000, 0.7071, p.top12Db || 0);
     for (let k = 1; k <= 4; k++) this.eq['u' + k].set('peaking', fs, p[`eq${k}Hz`], p[`eq${k}Q`], p[`eq${k}Db`]);
-    for (let i = 0; i < MAX_NOTCH; i++) { const nt = (p.notches || [])[i]; this.eq['n' + i].set('peaking', fs, nt ? nt.hz : 1000, nt ? nt.q : 10, nt ? -(p.notchDb ?? 12) : 0); }
+    for (let i = 0; i < MAX_NOTCH; i++) { const nt = (p.notches || [])[i]; this.eq['n' + i].set('peaking', fs, nt ? nt.hz : 1000, nt ? nt.q : 10, nt ? -(p.notchDb ?? 8) : 0); }
     for (let i = 0; i < MAX_DYN; i++) {
       const d = p.dyn[i];
       const fast = d && d.fast > 0 ? d.fast : 0;

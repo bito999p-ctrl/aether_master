@@ -454,8 +454,11 @@ export function tameTen(auto, spec, fs) {
 // still stood out of its lowered floor (おんなじ 9200 Hz: +11 -> +7 dB). Q120 -12 dB takes the lines down to their floor
 // (+1 dB or under on 14 lines) and costs about the same overall: on 13 songs 1.0-1.3x the old 8-16 kHz loss with
 // about twice the lines. Range 9-13k -> 8-16k, up to 24 cuts (chain.js MAX_NOTCH).
-export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 120, PIN_DB = -12;
-export const PIN_LO = 8000, PIN_HI = 16000, PIN_GAP = 150, LINE_Q = 120;
+// 2026-12-02.10 (user on .9: 「やっぱり残る」「Q15の頃が良かった、分析幅は維持したまま」): cut shape back to the ear-approved one
+// (zone picks Q15 -8 dB, other lines Q40 -8 dB); detection and the 8-16k range stay as on .8, gap 300 and at most 10 cuts (24 at gap 150 took 9-13k down 6.5 dB on 3 songs). The Q40 / Q120
+// changes of .6 / .8 were chosen on numbers; do not narrow these again without the user hearing it.
+export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 15, PIN_DB = -8;
+export const PIN_LO = 8000, PIN_HI = 16000, PIN_GAP = 300, LINE_Q = 40;
 export function pinTen(auto, lines, section = []) {
   if (!(lines && lines.length) && !(section && section.length)) return auto;
   const inBand = (l) => l.hz >= PIN_LO && l.hz < PIN_HI;
