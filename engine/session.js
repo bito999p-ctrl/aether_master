@@ -8,7 +8,7 @@ import { Biquad } from './filters.js';
 import { toneScan } from './tonelines.js';
 import { hfHitShare } from './dynamics.js';
 import { tr } from './i18n.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
+import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -49,6 +49,7 @@ export class Session {
       [tr('高域の抑え', 'high-band bells'), (a) => restHighBells(a)],
       [tr('ピー音（8〜16k の細い線）', 'tone lines (8-16k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
       [tr('10k 付近の痛さ', '10k harshness'), (a) => (a.decisions.tenLines ? a : tameTen(a, this.diag.loudSpec, this.fs))],
+      ...[0, 1].map(() => [tr('高域の持ち上げすぎ', 'high lift, on the finished master'), (a, p) => (a.decisions.liftAimDb != null ? trimLift(a, this.masterHf(p), this.diag.loudSpec) : a)]),
     ];
     const T = checks.length + 1;
     const say = (i, text) => (f) => onProgress((i + Math.min(1, Math.max(0, f))) / T, `${tr('自動設定', 'Auto')} ${i + 1}/${T}${tr('：', ': ')}${text}`);

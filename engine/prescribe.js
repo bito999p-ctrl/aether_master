@@ -588,6 +588,7 @@ export function liftHigh(auto, m, spec, srcTopDb) {
       const g = +((lo + hi) / 2).toFixed(1);
       if (g - g0 >= 0.2) {
         p.highShelfDb = g; changed = true;
+        out.decisions.liftAimDb = +aim.toFixed(2); out.decisions.liftBaseDb = g0;
         reasons.push({ key: 'hfLift', text: hf < R.lo
           ? tr(`大きい場面の 5 kHz 以上の比率 ${hf.toFixed(1)} dB が基準の範囲の下限（${R.lo} dB）より暗い → ${khz(p.highHz)} kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${hf.toFixed(1)} dB, under the reference range (${R.lo} dB) → ${sgn(g)} dB above ${khz(p.highHz)} kHz`)
           : tr(`大きい場面の 5 kHz 以上が元の音源より ${darkGap.toFixed(1)} dB 暗い（${hf.toFixed(1)} dB、音源 ${src} dB）→ ${khz(p.highHz)} kHz 以上を ${sgn(g)} dB`, `Loud-part share above 5 kHz ${darkGap.toFixed(1)} dB darker than the source (${hf.toFixed(1)} vs ${src} dB) → ${sgn(g)} dB above ${khz(p.highHz)} kHz`) });
@@ -647,6 +648,25 @@ export function trimBright(auto, m) {
   return { ...out, params: p, reasons: [...auto.reasons.filter((r) => r.key !== 'hfCut'), brightReason(dec.masterHfDb, R, b.depth)] };
 }
 const DARK_MAX = 3, DARK_AIM = 1.5, SRC_DARK = 1;
+
+// Refit of the >5 kHz lift on the finished master (2026-12-02.9, おんなじ 「キンキンいってる」: the lift was solved before
+// the bells / notches settled, the final master ended 2.8 dB brighter than measured then, 0.8 dB over the source, and
+// the user picked the version with no lift). Only lowers the shelf, toward the aim the lift was made for.
+export function trimLift(auto, m, spec) {
+  const dec = auto.decisions || {}, aim = dec.liftAimDb, g = auto.params.highShelfDb, g0 = dec.liftBaseDb ?? 0;
+  if (aim == null || !spec || g <= g0 || m.above5kDb <= aim + 0.3) return auto;
+  const p = structuredClone(auto.params), over = m.above5kDb - aim, d1 = hfShift(spec, p.highHz, g, p.airDb);
+  let lo = g0, hi = g;
+  for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (d1 - hfShift(spec, p.highHz, x, p.airDb) > over) lo = x; else hi = x; }
+  const n = +hi.toFixed(1);
+  if (g - n < 0.2) return auto;
+  p.highShelfDb = n;
+  if (p.top12Db < 0) p.top12Db = +(p.top12Db * (n - g0) / (g - g0)).toFixed(1);
+  const none = n <= 0.05, text = none
+    ? tr(`仕上がりの 5 kHz 以上は持ち上げなくても元の音源に近い明るさ → 高域シェルフなし`, `The finished master is close to the source above 5 kHz without a lift → no high shelf`)
+    : tr(`仕上がりで測り直すと 5 kHz 以上が明るすぎる → ${khz(p.highHz)} kHz 以上の持ち上げを ${sgn(n)} dB に`, `Re-measured on the finished master, above 5 kHz is too bright → ${khz(p.highHz)} kHz lift to ${sgn(n)} dB`);
+  return { ...auto, params: p, reasons: [...auto.reasons.filter((r) => r.key !== 'hfLift'), { key: none ? 'highShelfDb' : 'hfLift', text }] };
+}
 
 // Kick guard (鳴動 E 「キックが痛い」, クリームソーダ E 「バスドラ少しパンチ強い」): the kick band's peak/RMS on the
 // finished master must not exceed the source's (approved masters sat at or under it: 7.1 -> 6.7). x = Session.kickExcess
