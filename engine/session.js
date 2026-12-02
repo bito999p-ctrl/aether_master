@@ -8,6 +8,7 @@ import { Biquad } from './filters.js';
 import { toneScan } from './tonelines.js';
 import { hfHitShare } from './dynamics.js';
 import { lineCeiling } from './lineceil.js';
+import { lowDrift, fixDrift, bandMap, DRIFT_SEVERE } from './lowdrift.js';
 import { tr } from './i18n.js';
 import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
@@ -30,6 +31,7 @@ export class Session {
     { const t = toneScan(this.M, this.fs, PIN_LO, PIN_HI); this.diag.tenLines = t.lines; this.diag.tenSecLines = t.section; }
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
     this.diag.hfHitPct = hfHitShare(this.M, this.fs);
+    this.diag.lowDrift = lowDrift(this.srcL, this.srcR, this.fs);
     return this.diag;
   }
   // The source with everything above the smooth 8-16 kHz line taken down to it, for these params (lineceil.js).
@@ -37,15 +39,53 @@ export class Session {
   ensureLine(p, onProgress) {
     const amount = p.off && p.off.line ? 0 : Math.max(0, Math.min(1, (p.lineMix ?? 100) / 100)), lineDb = p.lineDb ?? 0;
     const key = amount > 0 ? `${lineDb}|${amount}` : 'none';
-    if (key === this.lineKey) return;
+    // late low-end growth on top of the line (lowdrift.js); 0 = the source is untouched
+    const dm = p.off && p.off.drift ? 0 : (p.driftMix ?? 0) / 100;
+    const moves = dm > 0 ? (this.diag && this.diag.lowDrift ? this.diag.lowDrift : lowDrift(this.srcL, this.srcR, this.fs)).moves : [];
+    const full = moves.length ? `${key}|d${dm}` : key;
+    if (full === this.lineKey) return;
     const cache = this.lineCache ||= new Map();
     let o = key === 'none' ? { L: this.srcL, R: this.srcR } : cache.get(key);
     if (!o) o = lineCeiling(this.srcL, this.srcR, this.fs, { lineDb, amount }, onProgress);
     if (key !== 'none') { cache.delete(key); cache.set(key, o); if (cache.size > 2) cache.delete(cache.keys().next().value); }
-    this.L = o.L; this.R = o.R; this.lineKey = key;
+    if (full !== key) {
+      const dc = this.driftCache ||= new Map();
+      let d = dc.get(full);
+      if (!d) {
+        d = fixDrift(o.L, o.R, this.fs, moves, dm, onProgress);
+      }
+      dc.delete(full); dc.set(full, d); if (dc.size > 2) dc.delete(dc.keys().next().value);
+      o = d;
+    }
+    this.L = o.L; this.R = o.R; this.lineKey = full;
     this.preKey = ''; if (this.exCache) this.exCache = {};
   }
-  auto() { return prescribe(this.diag); }
+  // What the late low-end control finds and would do with these params (also while it is switched off).
+  driftReport(p) {
+    const d = this.diag.lowDrift, dm = (p.driftMix ?? 0) / 100, src = { L: this.srcL, R: this.srcR };
+    const o = d.moves.length && dm > 0 ? fixDrift(src.L, src.R, this.fs, d.moves, dm) : src;
+    // time x frequency: dB against the mean of the louder first-half cells (500-4k), per 1/3-octave band
+    const mA = this.mapSrc ||= bandMap(src.L, src.R, this.fs), mB = o === src ? mA : bandMap(o.L, o.R, this.fs), T = mA.db[0].length;
+    const lev = Array.from({ length: T }, (_, t) => { let s = 0; mA.fc.forEach((f, b) => { if (f > 500 && f < 4000) s += 10 ** (mA.db[b][t] / 10); }); return s; });
+    const ref = [...Array(T >> 1).keys()].slice(Math.floor(T * 0.05)).sort((x, y) => lev[y] - lev[x]); ref.length = Math.max(1, Math.round(ref.length * 0.4));
+    const base = mA.db.map((v) => 10 * Math.log10(ref.reduce((s, t) => s + 10 ** (v[t] / 10), 0) / ref.length));
+    const rel = (m) => m.db.map((v, b) => Array.from(v, (x) => +Math.max(-30, x - base[b]).toFixed(1)));
+    const map = { fc: mA.fc, step: mA.step, a: rel(mA), b: rel(mB) };
+    const pr = d.moves.length ? lowDrift(o.L, o.R, this.fs, () => {}, d.moves).moves : [];
+    return { severity: d.severity, map,
+      moves: d.moves.map((v) => ({ ...v, after: pr.find((x) => x.lo === v.lo && x.t0 === v.t0)?.body ?? v.body })) };
+  }
+  auto() {
+    const a = prescribe(this.diag), d = this.diag.lowDrift;
+    if (!d || d.severity < DRIFT_SEVERE) return a;
+    const mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+    const list = [...d.moves].sort((x, y) => x.cut * (x.t1 - x.t0) - y.cut * (y.t1 - y.t0)).slice(0, 3);
+    const isNew = d.moves.some((v) => v.kind === 'new'); // may be an arranged instrument: never corrected unasked
+    const ja = list.map((v) => `${v.lo}–${v.hi} Hz ${mm(v.t0)}–${mm(v.t1)} +${v.body} dB`).join('・'), en = list.map((v) => `${v.lo}-${v.hi} Hz ${mm(v.t0)}-${mm(v.t1)} +${v.body} dB`).join(', ');
+    return { ...a, params: isNew ? a.params : { ...a.params, driftMix: 100 }, reasons: [...a.reasons, { key: 'driftMix', text: isNew
+      ? tr(`途中から新しい低音が入っています（${ja}）。意図した楽器かもしれないので、補正は OFF のままです`, `A new low layer enters mid-song (${en}). It may be intended, so the correction stays off`)
+      : tr(`後半で低音だけが大きくなっています（${ja}、中域の増えを差し引いた値）→ 増えた分だけ下げる。音量は変えない`, `Only the lows grow late in the song (${en}, beyond what the mids grew) → taken down by that much; level is not ridden`) }] };
+  }
 
   // The whole auto pass (browser worker and Node harness): prescribe, lock loudness, then the master-measured
   // fixes, each followed by one re-solve: 9-10k fizz / 11k grit (tameAir), over-cut or too-dark highs
@@ -87,6 +127,8 @@ export class Session {
   // Fill calibrated values: dyn thresholds (per depth) and punch makeup.
   calibrate(params) {
     const p = structuredClone(params);
+    if (this.diag && this.diag.lowDrift && p.driftMix > 0) p.driftMoves = this.diag.lowDrift.moves.map(({ lo, hi, t0, t1 }) => ({ lo, hi, t0, t1 }));
+    else delete p.driftMoves;
     for (const d of p.dyn) {
       const key = `${d.hz}|${d.q}|${d.att}|${d.rel}`;
       if (!this.envCache.has(key)) this.envCache.set(key, bandEnvelope(this.M, this.fs, d));

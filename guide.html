@@ -117,6 +117,7 @@
   <tr><td>トーン</td><td>ローカット、低域シェルフ（周波数・量）、低域ベル、こもり、高域シェルフ（周波数・量）、エア (16k)。シェルフの周波数は自動で曲ごとに決まります</td><td>曲全体の音色バランス</td></tr>
   <tr><td>手動 EQ</td><td>4 バンド（周波数・増減・幅 Q）</td><td>特定の帯域を削る・足す。EQ グラフ上で点をドラッグ（周波数・増減）、ホイールで幅、ダブルクリックでフラット</td></tr>
   <tr><td>シャリシャリ取り</td><td>線の高さ、削る量</td><td>8〜16 kHz になめらかな線を引き、そこから飛び出た所だけを線まで削ります（AI 音源に多い、鳴り続ける細い高音）。線を下げるほど深く、上げるほど弱く削ります。計算し直すので反映に十数秒かかります</td></tr>
+  <tr><td>後半の低音補正</td><td>補正の強さ（弱め・標準・強め）</td><td>前半と比べて、後半で低音だけが大きくなる曲を見つけ、増えた分だけを下げます（音量は調整しません）。はっきりした曲だけ自動で ON になり、途中から新しい低音の楽器が入る曲は、意図した音かもしれないので OFF のままです。スイッチの ON / OFF で聴き比べられます</td></tr>
   <tr><td>ダイナミック EQ</td><td>各バンドの深さ</td><td>大きい瞬間だけ働くカット（8k の刺さり・クラッシュ、共振、9.5k のシャリシャリ、歯擦音など）。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で自動的に抑えます（バラード以外）</td></tr>
   <tr><td>パンチ</td><td>アタック（低域）、余韻の締め、低域レベル</td><td>150 Hz 以下だけのトランジェント調整。キックを前に出します（マイナスで抑えます。自動ではキックが基準の範囲より強いときだけ）</td></tr>
   <tr><td>グルー</td><td>かかり量（大きい所で抑える dB）、レシオ、アタック、リリース 2 種</td><td>全体をなじませるゆるいコンプ</td></tr>
@@ -259,6 +260,7 @@
   <li>Tone;</li>
   <li>Manual EQ (4 bands, also draggable on the graph);</li>
   <li>Tone-line cleaner (draws a smooth line over 8–16 kHz and cuts only what stands above it; lower the line to cut deeper, raise it to cut less; takes some seconds to update);</li>
+  <li>Late low-end control (takes down only the lows that grow in the second half of a song; level is not ridden. On by itself only in clear cases, off when a new low instrument enters mid-song);</li>
   <li>Dynamic EQ (loud-moment-only cuts);</li>
   <li>Punch (transients below 150 Hz; negative softens the kick, used automatically only when it is over the reference range);</li>
   <li>Glue;</li>

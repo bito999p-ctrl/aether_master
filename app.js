@@ -62,7 +62,9 @@ function onWorker(m) {
   if (m.type === 'error') { console.error(m.message); status(tr('エラー: ', 'Error: ') + m.message.split('\n')[0]); solveBusy = false; busy(null); return; }
   if (m.type === 'line') return node.port.postMessage({ type: 'swap', L: m.L, R: m.R }, [m.L.buffer, m.R.buffer]); // the source after the smooth line: what the preview plays
   if (m.type === 'analyzed') {
-    diag = m.diag; lastAuto = m.auto; rawAuto = m.auto.params; start = { ...m.params, off: {} }; cur = structuredClone(start); solvedAt = targetKey();
+    diag = m.diag; lastAuto = m.auto; rawAuto = m.auto.params; start = { ...m.params, off: {} }; // late low end: on when the auto pass found a clear case; otherwise the standard strength waits behind the switch
+    if (!(start.driftMix > 0)) Object.assign(start, { driftMix: 100, off: { drift: true } }); driftRep = null; driftKey = '';
+    cur = structuredClone(start); solvedAt = targetKey();
     spiceLv = {}; spiceStack = {}; genre = null; history = []; $('undo').disabled = true;
     buildUI(m.auto); renderSpices(); spiceMsg('');
     spec.setLtas(m.ltas);
@@ -72,6 +74,9 @@ function onWorker(m) {
     setReady(true);
     busy(null);
     status(`${fileName} — ${tr('準備完了', 'ready')}`);
+    askDrift();
+  } else if (m.type === 'drift') {
+    if (m.key === driftKey) { driftRep = m.rep; showDrift(); }
   } else if (m.type === 'solved') {
     solveBusy = false;
     cur.driveDb = m.params.driveDb;
@@ -81,6 +86,7 @@ function onWorker(m) {
     cur.glueThr = m.params.glueThr; // the glue amount is solved into a threshold: without this the slider did nothing
     for (const d of cur.dyn) { const s = m.params.dyn.find((x) => x.id === d.id); if (s) d.thr = s.thr; }
     pushParams();
+    askDrift();
     if (solveQueued) { solveQueued = false; sendSolve(); } else { $('solving').textContent = ''; busy(null); status(`${fileName} — ${tr('準備完了', 'ready')}`); }
   } else if (m.type === 'rendered') {
     $('qc').textContent = `${tr('書き出し', 'Exported')}: ${m.fs / 1000} kHz / ${m.qc.lufs} LUFS / ${m.qc.truePeakDb} dBTP`;
@@ -190,6 +196,7 @@ const MODS = {
   dyn: { id: 'dyn', color: '#ff6b9a', sub: tr('大きい瞬間だけ効くEQ。赤いバーが今効いている量', 'EQ that acts only at loud moments. The red bar shows how much it is working now') },
   [tr('トーン', 'Tone')]: { id: 'tone', color: '#62d98b', sub: tr('曲全体の音色（常にかかるEQ）', 'Overall tone (always-on EQ)') },
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)')]: { id: 'eq', title: tr('手動EQ', 'Manual EQ'), color: '#c58bff', sub: tr('特定の帯域をピンポイントで削る・足す', 'Cut or boost a specific band precisely'), wide: true },
+  [tr('後半の低音補正', 'Late low-end control')]: { id: 'drift', title: tr('後半の低音補正', 'Late low-end control'), color: '#ffc38a', wide: true, sub: tr('後半で低音だけが大きくなる曲の、増えた低音だけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the lows that grow late in the song. Compare with the switch') },
   [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)')]: { id: 'line', title: tr('シャリシャリ取り', 'Tone-line cleaner'), color: '#9fd0ff', sub: tr('8〜16k になめらかな線を引き、上に出た所だけ削る（反映に十数秒）', 'Cuts only what stands above a smooth line at 8-16 kHz (takes some seconds)') },
   [tr('パンチ', 'Punch')]: { id: 'punch', color: '#ff8a5b', sub: tr('キックとベースの立ち上がり', 'Attack of kick and bass') },
   [tr('グルー', 'Glue')]: { id: 'glue', color: '#58c4ff', sub: tr('全体をまとめるコンプ', 'Compressor that glues the mix together'), meter: 'glue' },
@@ -216,7 +223,7 @@ function makeModule(parent, meta, fallbackTitle) {
   el.querySelector('.mreset').onclick = () => {
     snapshot();
     for (const r of mod.rows) { r.set(r.autoVal); if (r.dyn) r.dyn.on = r.autoOn; }
-    if (mod.id && cur.off) delete cur.off[mod.id];
+    if (mod.id && cur.off) { if (start.off?.[mod.id]) cur.off[mod.id] = true; else delete cur.off[mod.id]; }
     refreshUI(); pushParams(); requestSolve();
   };
   return mod;
@@ -224,7 +231,8 @@ function makeModule(parent, meta, fallbackTitle) {
 const updMod = (mod) => {
   const off = !!(mod.id && cur.off?.[mod.id]);
   mod.el.classList.toggle('bypassed', off);
-  mod.el.classList.toggle('dirty', off || mod.rows.some((r) => r.row.classList.contains('changed')));
+  if (mod.id === 'drift' && driftMod === mod) showDrift();
+  mod.el.classList.toggle('dirty', off !== !!(mod.id && start.off?.[mod.id]) || mod.rows.some((r) => r.row.classList.contains('changed')));
 };
 // switch modules off (bypass) / on; values are kept, the engine just runs them flat
 function setOff(ids, off) {
@@ -232,7 +240,7 @@ function setOff(ids, off) {
   for (const id of [].concat(ids)) { if (off) cur.off[id] = true; else delete cur.off[id]; }
   refreshUI(); pushParams(); requestSolve();
 }
-const MOD_IDS = ['tone', 'eq', 'line', 'dyn', 'punch', 'glue', 'color', 'stereo'];
+const MOD_IDS = ['tone', 'eq', 'line', 'drift', 'dyn', 'punch', 'glue', 'color', 'stereo'];
 
 // A fader: label / value on top, a track filled from 0 (or the minimum) with a tick at the auto value.
 // log: frequency faders move on a log scale (input position 0..1000)
@@ -301,6 +309,88 @@ function autoWhy(auto, key) {
   return moved ? whyOf(auto, key) || tr('この曲に合わせて自動で調整', 'adjusted for this song by the auto pass') : '';
 }
 
+// ---- late low-end control: verdict, before / after, three strengths, fine sliders folded away
+let driftRep = null, driftKey = '', driftMod = null;
+const DRIFT_SET = [[tr('弱め', 'Light'), [65]], [tr('標準', 'Standard'), [100]], [tr('強め', 'Strong'), [135]]];
+const DRIFT_KEYS = ['driftMix'];
+// one card, shown in both tabs: compact in AUTO, in its rack place in CUSTOM
+let driftHome = null;
+function placeDrift() {
+  if (!driftMod) return;
+  if (document.querySelector('.tab.on')?.dataset.tab === 'easy') $('driftSlot').replaceChildren(driftMod.el);
+  else if (driftHome?.isConnected) driftHome.after(driftMod.el);
+}
+function askDrift() {
+  const key = JSON.stringify(DRIFT_KEYS.map((k) => cur[k]));
+  if (key === driftKey) return;
+  driftKey = key;
+  worker.postMessage({ type: 'drift', key, params: { driftMix: cur.driftMix } });
+}
+function buildDrift(mod, defs) {
+  driftMod = mod;
+  $('driftSlot').replaceChildren();
+  driftHome = document.createComment('drift'); mod.el.before(driftHome);
+  mod.body.classList.add('drift');
+  mod.body.innerHTML = `<div class="dv"></div><div class="db"></div><div class="sum"></div><div class="dl"></div><div class="dh"></div><details><summary>${tr('細かく調整する', 'Fine adjustment')}</summary><div class="df"></div></details><button class="more"></button>`;
+  const more = mod.body.querySelector('.more'), lab = () => { more.textContent = mod.el.classList.contains('open') ? tr('▲ たたむ', '▲ Less') : tr('▼ グラフと細かい調整', '▼ Graphs and fine adjustment'); };
+  more.onclick = () => { mod.el.classList.toggle('open'); lab(); }; lab();
+  for (const [name, v] of DRIFT_SET) {
+    const b = Object.assign(document.createElement('button'), { textContent: name });
+    b.onclick = () => { // choosing a strength also switches it on
+      snapshot();
+      DRIFT_KEYS.forEach((k, i) => { cur[k] = v[i]; });
+      setOff('drift', false);
+    };
+    mod.body.querySelector('.db').append(b);
+  }
+  for (const [key, label, min, max, step, unit] of defs) {
+    fader(mod, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { parent: mod.body.querySelector('.df') });
+  }
+  showDrift();
+}
+let driftView = 'a';
+// time x frequency: red = more than the first half, blue = less; or how much ON takes away
+function drawDriftMap() {
+  const h = driftMod.body.querySelector('.dh'), m = driftRep.map;
+  const views = [['a', tr('元', 'Source')], ['b', tr('ON のとき', 'When ON')], ['d', tr('削った量', 'Removed')]];
+  h.innerHTML = `<p>${tr('時間ごとの周波数の強さ', 'Strength by time and frequency')}</p><div class="vb">${views.map(([k, n]) => `<button data-k="${k}" class="${k === driftView ? 'on' : ''}">${n}</button>`).join('')}<span class="key"></span></div><canvas></canvas><small></small>`;
+  h.querySelectorAll('button').forEach((b) => { b.onclick = () => { driftView = b.dataset.k; drawDriftMap(); }; });
+  const diff = driftView === 'd', M = diff ? m.b.map((v, i) => v.map((x, t) => x - m.a[i][t])) : m[driftView], max = diff ? 6 : 12;
+  h.querySelector('.key').textContent = diff ? tr('青いほど多く削る（最大 6 dB の目盛り）', 'Bluer = more removed (scale to 6 dB)') : tr('赤＝前半の大きい部分より増えた　青＝減った（±12 dB の目盛り）', 'Red = above the first-half loud parts, blue = below (±12 dB)');
+  const c = h.querySelector('canvas'), x = c.getContext('2d'), W = 540, H = 230, L = 44, B = 20, R = M.length, T = M[0].length, cw = (W - L - 10) / T, ch = (H - B) / R, k = 2;
+  c.width = W * k; c.height = H * k; x.scale(k, k);
+  const col = (v) => { const t = Math.min(1, Math.abs(v) / max), p = v > 0 ? [232, 84, 72] : [66, 134, 235]; return `rgb(${[27, 31, 40].map((z, i) => Math.round(z + (p[i] - z) * t)).join(',')})`; };
+  for (let b = 0; b < R; b++) for (let t = 0; t < T; t++) { x.fillStyle = col(M[b][t]); x.fillRect(L + t * cw, H - B - (b + 1) * ch, cw + 0.4, ch + 0.4); }
+  x.fillStyle = '#8a91a0'; x.font = '12px sans-serif'; x.textAlign = 'right';
+  const hz = (f) => (f >= 1000 ? `${(f / 1000).toFixed(1)}k` : Math.round(f)), mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  m.fc.forEach((f, b) => { if (b % 3 === 0) x.fillText(hz(f), L - 5, H - B - (b + 0.5) * ch + 4); });
+  x.textAlign = 'center'; for (let s = 0; s < T * m.step; s += 60) x.fillText(mm(s), L + s / m.step * cw + (s ? 0 : 10), H - 5);
+  x.strokeStyle = '#e9ecf3'; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(L + T / 2 * cw, 0); x.lineTo(L + T / 2 * cw, H - B); x.stroke();
+  const tip = h.querySelector('small');
+  tip.textContent = tr('点線より右が後半。カーソルを合わせると数値が出ます', 'Right of the dashed line = second half. Hover for values');
+  c.onmousemove = (e) => {
+    const r = c.getBoundingClientRect(), t = Math.floor(((e.clientX - r.left) / r.width * W - L) / cw), b = Math.floor((H - B - (e.clientY - r.top) / r.height * H) / ch);
+    if (M[b] && M[b][t] != null) tip.textContent = `${mm(t * m.step)}　${hz(m.fc[b])} Hz　${M[b][t] > 0 ? '+' : ''}${M[b][t].toFixed(1)} dB`;
+  };
+}
+function showDrift() {
+  if (!driftMod) return;
+  const q = (c) => driftMod.body.querySelector(c), r = driftRep, off = !!cur.off?.drift;
+  DRIFT_SET.forEach(([, v], i) => q('.db').children[i].classList.toggle('on', !off && DRIFT_KEYS.every((k, j) => Math.abs(cur[k] - v[j]) < 1e-6)));
+  if (!r) { q('.dv').textContent = tr('この曲を調べています…', 'Checking this song…'); q('.dl').innerHTML = q('.dh').innerHTML = q('.sum').textContent = ''; return; }
+  const isNew = r.moves.some((v) => v.kind === 'new'), lvl = r.severity >= 250 ? 2 : r.severity >= 100 ? 1 : 0;
+  const mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`, sg = (v) => (v > 0 ? '+' : '') + v.toFixed(1);
+  const head = isNew ? tr('途中から新しい低音が入っています', 'A new low layer enters mid-song')
+    : [tr('この曲には必要なさそうです', 'Probably not needed for this song'), tr('低音が少し増えています。気になるときだけ使ってください', 'The lows grow a little. Use it only if it bothers you'), tr('後半で低音だけが大きくなっています', 'Only the lows grow in the second half')][lvl];
+  q('.dv').innerHTML = `<b class="lv${isNew ? 1 : lvl}">${head}</b><span>${off ? tr('今は OFF（音は変わっていません）。数字は ON にしたときの予想です', 'OFF now (sound unchanged). The figures show what ON would do') : r.moves.length ? tr('今は ON。増えた低音だけを下げています（音量は調整しません）', 'ON now: only the grown lows are taken down (level is not ridden)') : tr('今は ON ですが、下げる所がないので音は変わりません', 'ON, but there is nothing to take down')}</span>${isNew ? `<span>${tr('意図した楽器なら OFF のままに。余計な低音なら ON にしてください', 'Leave it off if the instrument is intended; switch on if it is unwanted')}</span>` : ''}`;
+  drawDriftMap();
+  const row = (a, b, c) => { const m = Math.max(6, b), w = (v) => Math.min(100, Math.max(0, v) / m * 100); return `<div class="dr"><span>${a}</span><em><i style="width:${w(b)}%;background:#f0803c"></i><i style="width:${w(c)}%;background:#5aa9ff"></i></em><b>${sg(b)} → ${sg(c)} dB</b></div>`; };
+  const w = [...r.moves].sort((u, v) => v.body - u.body)[0];
+  q('.sum').textContent = w ? `${tr('低音', 'Lows')} ${w.lo}–${w.hi} Hz　${mm(w.t0)}–${mm(w.t1)}　${sg(w.body)} → ${sg(w.after)} dB` : '';
+  const top = [...r.moves].sort((u, v) => u.cut * (u.t1 - u.t0) - v.cut * (v.t1 - v.t0)).slice(0, 3);
+  q('.dl').innerHTML = `<p>${top.length ? tr('前半と比べた低音の増え方（中域の増えを差し引いた値。0 に近いほど前半と同じ）', 'Low-end growth against the first half, beyond the mids (0 = same)') : tr('前半と比べて目立って増えた低音はありません', 'No low band grew noticeably')}</p>` + top.map((v) => row(`${tr('低音', 'Lows')} ${v.lo}–${v.hi} Hz　${mm(v.t0)}–${mm(v.t1)}`, v.body, v.after)).join('');
+}
+
 function buildUI(auto) {
   const g = $('groups'); g.innerHTML = ''; mods.length = 0;
   for (const k of Object.keys(rows)) delete rows[k];
@@ -315,10 +405,12 @@ function buildUI(auto) {
     const meta = MODS[title] || { color: '#858d9e', sub: '' };
     const mod = makeModule(g, meta, title);
     if (title === GROUPS[1][0]) { buildEq(mod, defs, auto); continue; }
+    if (meta.id === 'drift') { buildDrift(mod, defs); continue; }
     for (const [key, label, min, max, step, unit, log] of defs) {
       fader(mod, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { log, why: autoWhy(auto, key) });
     }
   }
+  placeDrift();
   $('reasons').innerHTML = auto.reasons.map((r) => `<li>${r.text} <span class="k">${r.key}</span></li>`).join('');
   const dcs = auto.decisions;
   const flags = [dcs.is808 && '808', dcs.ballad && tr('バラード', 'ballad'), dcs.brightSource && tr('明るい音源', 'bright source'), dcs.veryDark && tr('暗い音源', 'dark source'),
@@ -449,16 +541,23 @@ function pickGenre(id) {
 function renderGenres() {
   const guess = guessGenre(diag, lastAuto.decisions);
   const box = $('genres');
-  box.innerHTML = tr('<p class="rh">ジャンルに寄せる<small>この曲の分析結果とジャンルの目安の差から調整量を決めます。★ は分析からの推定。もう一度押すと外れます</small></p>', '<p class="rh">Lean toward a genre<small>The amount is set from how far this song is from the genre reference. ★ = guessed from the analysis. Tap again to remove</small></p>');
+  box.innerHTML = tr('<p class="rh">ジャンルに寄せる<small>★ は分析からの推定。もう一度押すと外れます</small></p>', '<p class="rh">Lean toward a genre<small>★ = guessed from the analysis. Tap again to remove</small></p>');
   const grid = document.createElement('div'); grid.className = 'genreGrid';
   for (const g of GENRES) {
     const b = document.createElement('button');
     b.className = 'side' + (genre?.id === g.id ? ' on' : '') + (g.id === guess ? ' rec' : '');
-    b.innerHTML = `${g.id === guess ? '★' : ''}${g.label}<small>${g.hint}<br>${tr(`${g.use}に・${g.lufs} LUFS`, `${g.use} · ${g.lufs} LUFS`)}</small>`;
+    b.textContent = `${g.id === guess ? '★ ' : ''}${g.label}`;
     b.onclick = () => pickGenre(g.id);
+    b.onmouseenter = b.onfocus = () => say(g);
+    b.onmouseleave = b.onblur = () => say(home);
     grid.append(b);
   }
-  box.append(grid);
+  // one line under the buttons: the selected genre (or the guess), or the one pointed at
+  const hint = Object.assign(document.createElement('p'), { className: 'genreHint' });
+  const home = GENRES.find((x) => x.id === (genre?.id ?? guess));
+  const say = (g) => { hint.textContent = g ? `${g.label}: ${g.hint} — ${tr(`${g.use}に・${g.lufs} LUFS`, `${g.use} · ${g.lufs} LUFS`)}` : ''; };
+  say(home);
+  box.append(grid, hint);
 }
 function renderSpices() {
   renderGenres();
@@ -543,7 +642,8 @@ $('presetLoad').onclick = () => { const n = $('presetSel').value, p = store.get(
 $('presetDel').onclick = () => { const ps = store.get('am5.presets', {}); delete ps[$('presetSel').value]; store.set('am5.presets', ps); refreshPresets(); };
 $('forget').onclick = () => { if (confirm(tr('学習した好みをリセットしますか？', 'Reset the learned preferences?'))) { store.set('am5.prefs', {}); status(tr('好みの学習をリセットしました', 'Learned preferences reset')); } };
 $('allOff').onclick = () => { snapshot(); setOff(MOD_IDS, true); spiceMsg(tr('すべてバイパスしました。使うモジュールだけスイッチでONにしてください', 'Everything bypassed. Switch on only the modules you want')); };
-$('allOn').onclick = () => { snapshot(); setOff(MOD_IDS, false); spiceMsg(tr('すべてのモジュールをONにしました', 'All modules on')); };
+$('allOn').onclick = () => { snapshot(); setOff(MOD_IDS.filter((id) => id !== 'drift'), false); // the late low-end control stays as it is
+  spiceMsg(tr('すべてのモジュールをONにしました', 'All modules on')); };
 $('resetAll').onclick = () => {
   snapshot(); cur = structuredClone(start); spiceLv = {}; spiceStack = {}; genre = null;
   buildUI(lastAuto); renderSpices(); pushParams(); requestSolve(); spiceMsg(tr('自動設定に戻しました', 'Back to auto settings'));
@@ -631,6 +731,7 @@ document.addEventListener('drop', (e) => { e.preventDefault(); document.body.cla
 for (const t of document.querySelectorAll('.tab')) {
   t.onclick = () => {
     for (const u of document.querySelectorAll('.tab')) { u.classList.toggle('on', u === t); $('tab-' + u.dataset.tab).classList.toggle('hidden', u !== t); }
+    placeDrift();
   };
 }
 $('play').onclick = () => setPlaying(!playing);

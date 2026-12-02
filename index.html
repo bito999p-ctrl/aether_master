@@ -204,9 +204,15 @@
   .fix .x { position: absolute; top: 6px; right: 6px; padding: 0 7px; font-size: 12px; }
 
   #spiceFoot { position: sticky; bottom: 0; z-index: 5; background: rgba(13,15,19,.94); backdrop-filter: blur(6px); border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; margin: 0 -16px; padding: 8px 16px; }
-  .genreGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  @media (max-width: 700px) { .genreGrid { grid-template-columns: repeat(2, 1fr); } }
-  .genreGrid button { text-align: left; }
+  .genreGrid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .genreGrid button.side { width: auto; min-height: 0; padding: 5px 12px; font-size: 12px; border-radius: 999px; }
+  .genreHint { margin: 7px 0 0; min-height: 18px; color: var(--muted); font-size: 12px; }
+  .card.slim { padding-top: 10px; padding-bottom: 10px; } #genres p.rh { margin: 0 0 6px; }
+  #driftSlot { margin-bottom: 12px; } #driftSlot:empty { display: none; }
+  .drift .sum { display: none; grid-column: 1 / -1; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+  .drift .more { display: none; justify-self: start; padding: 3px 12px; font-size: 12px; }
+  #driftSlot .drift .more, #driftSlot .mod:not(.open) .drift .sum { display: block; }
+  #driftSlot .mod:not(.open) .dl, #driftSlot .mod:not(.open) .dh, #driftSlot .mod:not(.open) .drift details { display: none; }
 
   /* deck popovers: presets / export */
   .pwrap { position: relative; }
@@ -267,6 +273,27 @@
   .mreset { font-size: 11px; padding: 3px 8px; visibility: hidden; }
   .mod.dirty .mreset { visibility: visible; }
   .mbody { padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 18px; }
+  .mbody.drift { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; }
+  .drift > * { min-width: 0; } .drift .dv, .drift .db, .drift details { grid-column: 1 / -1; } .drift .dl { grid-column: 1; grid-row: 3; } .drift .dh { grid-column: 2; grid-row: 3; }
+  @media (max-width: 900px) { .mbody.drift { display: block; } }
+  .mod.bypassed .mbody.drift { opacity: 1; filter: none; }
+  .drift .dv b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .drift .dv span { display: block; color: var(--muted); font-size: 12px; }
+  .drift .lv2 { color: #ffc38a; } .drift .lv0 { color: #8fd19e; }
+  .drift .db { display: flex; gap: 8px; margin: 10px 0; }
+  .drift .db button { flex: 1; max-width: 150px; padding: 8px 0; font-size: 13px; }
+  .drift .db button.on { background: var(--mc); color: #10131a; border-color: var(--mc); font-weight: 700; }
+  .drift svg { display: block; width: 100%; height: auto; } .drift svg text { fill: #8a91a0; font-size: 12px; }
+  .drift .dk { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 12px; }
+  .drift .dk i { display: inline-block; width: 16px; height: 3px; margin-right: 6px; vertical-align: middle; } .drift .dk i.ds { height: 0; border-top: 2px dashed #8a91a0; }
+  .drift .dl p { margin: 8px 0 4px; color: var(--muted); font-size: 12px; }
+  .drift .dr { display: grid; grid-template-columns: minmax(150px, 1.6fr) 1.4fr 112px; gap: 10px; align-items: center; font-size: 12px; padding: 3px 0; }
+  .drift .dr em { display: block; } .drift .dr em i { display: block; height: 5px; margin: 1px 0; border-radius: 3px; min-width: 2px; } .drift .dr b { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  .drift .dh p { margin: 0 0 4px; color: var(--muted); font-size: 12px; } .drift .dh canvas { display: block; width: 100%; } .drift .dh small { color: var(--muted); font-size: 12px; }
+  .drift .vb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; } .drift .vb button { padding: 3px 12px; font-size: 12px; } .drift .vb button.on { background: #3a4152; color: #fff; } .drift .vb .key { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .drift details { margin-top: 10px; } .drift summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .drift .df { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 18px; padding-top: 6px; }
+  @media (max-width: 640px) { .drift .dr { grid-template-columns: 1fr auto; } .drift .dr em { grid-column: 1 / -1; grid-row: 2; } }
   .fd { min-width: 0; padding: 3px 0; }
   .fd-top { display: flex; align-items: center; gap: 6px; min-height: 20px; }
   .fd .l { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; cursor: default; user-select: none; }
@@ -479,7 +506,8 @@
   </div>
 
   <section id="tab-easy">
-    <div class="card"><div id="genres"></div></div>
+    <div class="card slim"><div id="genres"></div></div>
+    <div id="driftSlot"></div>
     <div class="card" id="spicePanel"><div id="recs"></div></div>
     <div class="card"><div id="spices"></div></div>
   </section>

@@ -26,6 +26,9 @@ export const GROUPS = [
     ['lineDb', tr('線の高さ（低い＝深く）', 'Line height (low = deep)'), -6, 6, 0.5, 'dB'],
     ['lineMix', tr('削る量', 'Amount'), 0, 100, 5, '%'],
   ]],
+  [tr('後半の低音補正', 'Late low-end control'), [
+    ['driftMix', tr('補正の強さ', 'Amount'), 0, 150, 5, '%'],
+  ]],
   [tr('パンチ', 'Punch'), [
     ['punchDb', tr('アタック (低域)', 'Attack (lows)'), -6, 10, 0.1, 'dB'],
     ['tightDb', tr('余韻の締め', 'Tail tightening'), -4, 0, 0.1, 'dB'],

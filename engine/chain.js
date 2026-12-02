@@ -32,6 +32,8 @@ export const DEFAULTS = {
   notches: [], notchDb: 8,
   // smooth ceiling line at 8-16 kHz, run on the source before the chain (lineceil.js): height offset (dB), amount (%)
   lineDb: 0, lineMix: 100,
+  // late low-end growth, cut on the source before the chain (lowdrift.js): amount (%), 0 = off
+  driftMix: 0,
   // dynamic bells: {id, label, hz, q, depth (dB on loud 15%), ratio, att, rel, thr (calibrated), on,
   //   optional transient detector: fast (max dB), sens, fratio, frel, cap}
   dyn: [],
@@ -55,6 +57,9 @@ export const DEFAULTS = {
 // Switched-off modules run with neutral values (their own settings are kept in p).
 function effective(p) {
   const o = p.off;
+  // a section cut that overlaps a lowdrift.js move (band and time) is dropped: never both
+  if (p.driftMix > 0 && !(o && o.drift)) p = { ...p, sections: (p.sections || []).filter((s) => !(p.driftMoves || []).some((v) =>
+    v.lo < s.hiHz && v.hi > s.loHz && s.ranges.some(([a, b]) => v.t0 < b && v.t1 > a))) };
   if (!o) return p;
   const e = { ...p };
   if (o.tone) Object.assign(e, { sections: [], notches: [], hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });

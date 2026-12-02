@@ -28,12 +28,14 @@ self.onmessage = (e) => {
         ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });
     } else if (m.type === 'solve') {
       // recalibrate (dyn depth / punch) and re-lock loudness for edited params
-      const msg = tr('シャリシャリした線を切り取り中', 'cutting the shrill tone lines');
+      const msg = tr('元音源を下処理中（線・後半の低音）', 'preparing the source (tone lines, late lows)');
       s.ensureLine(m.params, (f) => post('progress', { stage: msg, text: msg, f }));
       postLine();
       const p = s.calibrate(m.params);
       if (m.lockLoudness) p.driveDb = s.solveLoudness(p, progress(tr('ラウドネス', 'Loudness')), { fast: true });
       post('solved', { id: m.id, params: p, ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });
+    } else if (m.type === 'drift') {
+      post('drift', { key: m.key, rep: s.driftReport(m.params) });
     } else if (m.type === 'render') {
       const out = s.render(m.params, progress(tr('書き出し', 'Exporting')), m.fs);
       post('rendered', { L: out.L, R: out.R, fs: out.fs, qc: out.qc, format: m.format }, [out.L.buffer, out.R.buffer]);
