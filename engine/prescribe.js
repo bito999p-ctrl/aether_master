@@ -457,6 +457,8 @@ export function tameTen(auto, spec, fs) {
 // 2026-12-02.10 (user on .9: 「やっぱり残る」「Q15の頃が良かった、分析幅は維持したまま」): cut shape back to the ear-approved one
 // (zone picks Q15 -8 dB, other lines Q40 -8 dB); detection and the 8-16k range stay as on .8, gap 300 and at most 10 cuts (24 at gap 150 took 9-13k down 6.5 dB on 3 songs). The Q40 / Q120
 // changes of .6 / .8 were chosen on numbers; do not narrow these again without the user hearing it.
+// Smooth line (2026-12-02.11): the lines are no longer cut with bells; lineceil.js cuts the source down to a smooth line
+// before the chain. The picks only go to the reasons and decide that tameTen is not needed.
 export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 15, PIN_DB = -8;
 export const PIN_LO = 8000, PIN_HI = 16000, PIN_GAP = 300, LINE_Q = 40;
 export function pinTen(auto, lines, section = []) {
@@ -471,12 +473,10 @@ export function pinTen(auto, lines, section = []) {
   }
   if (!picks.length) return auto;
   picks.sort((x, y) => x.hz - y.hz);
-  const p = structuredClone(auto.params);
-  p.notches = picks.map((l) => ({ hz: l.hz, q: l.q })); p.notchDb = -PIN_DB; // strength: Tone slider notchDb
-  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB${l.section ? '、曲の一部' : ''}, Q${l.q}）`).join('・');
-  return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'notch', text: tr(
-    `大きい場面で鳴り続ける高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（8〜16k のシャリシャリした機械的な線を取る。強さはトーンの「細い線を削る強さ」で変えられる）`,
-    `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB${l.section ? ', part of the song' : ''}, Q${l.q})`).join(', ')} → sharp ${PIN_DB} dB cuts`) }] };
+  const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB${l.section ? '、曲の一部' : ''}）`).join('・');
+  return { ...auto, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'lineDb', text: tr(
+    `鳴り続ける高い音程の線 ${list} → 8〜16k になめらかな線を引き、線より上に出た所だけを線まで削る（線の高さは「シャリシャリ取り」で変えられる）`,
+    `Steady codec tone lines at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB${l.section ? ', part of the song' : ''})`).join(', ')} → a smooth line is drawn over 8-16 kHz and only what stands above it is cut down to it (height: "Tone-line cleaner")`) }] };
 }
 const HIGH_BELLS = ['high', 'fizz', 'top'];
 export function restHighBells(auto) {

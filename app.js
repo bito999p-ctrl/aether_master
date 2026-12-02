@@ -60,6 +60,7 @@ let solveBusy = false, solveQueued = false, solveTimer = 0, exportFormat = '';
 function onWorker(m) {
   if (m.type === 'progress') { progress(m.f); busy(m.text ? `${m.text}…` : m.stage === tr('ラウドネス', 'Loudness') ? tr('ラウドネスを合わせています…', 'Matching loudness…') : `${m.stage}${tr('中…', '…')}`, m.f); return status(`${m.stage} ${Math.round(m.f * 100)}%`); }
   if (m.type === 'error') { console.error(m.message); status(tr('エラー: ', 'Error: ') + m.message.split('\n')[0]); solveBusy = false; busy(null); return; }
+  if (m.type === 'line') return node.port.postMessage({ type: 'swap', L: m.L, R: m.R }, [m.L.buffer, m.R.buffer]); // the source after the smooth line: what the preview plays
   if (m.type === 'analyzed') {
     diag = m.diag; lastAuto = m.auto; rawAuto = m.auto.params; start = { ...m.params, off: {} }; cur = structuredClone(start); solvedAt = targetKey();
     spiceLv = {}; spiceStack = {}; genre = null; history = []; $('undo').disabled = true;
@@ -80,7 +81,7 @@ function onWorker(m) {
     cur.glueThr = m.params.glueThr; // the glue amount is solved into a threshold: without this the slider did nothing
     for (const d of cur.dyn) { const s = m.params.dyn.find((x) => x.id === d.id); if (s) d.thr = s.thr; }
     pushParams();
-    if (solveQueued) { solveQueued = false; sendSolve(); } else { $('solving').textContent = ''; busy(null); }
+    if (solveQueued) { solveQueued = false; sendSolve(); } else { $('solving').textContent = ''; busy(null); status(`${fileName} — ${tr('準備完了', 'ready')}`); }
   } else if (m.type === 'rendered') {
     $('qc').textContent = `${tr('書き出し', 'Exported')}: ${m.fs / 1000} kHz / ${m.qc.lufs} LUFS / ${m.qc.truePeakDb} dBTP`;
     busy(null);
@@ -189,6 +190,7 @@ const MODS = {
   dyn: { id: 'dyn', color: '#ff6b9a', sub: tr('大きい瞬間だけ効くEQ。赤いバーが今効いている量', 'EQ that acts only at loud moments. The red bar shows how much it is working now') },
   [tr('トーン', 'Tone')]: { id: 'tone', color: '#62d98b', sub: tr('曲全体の音色（常にかかるEQ）', 'Overall tone (always-on EQ)') },
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)')]: { id: 'eq', title: tr('手動EQ', 'Manual EQ'), color: '#c58bff', sub: tr('特定の帯域をピンポイントで削る・足す', 'Cut or boost a specific band precisely'), wide: true },
+  [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)')]: { id: 'line', title: tr('シャリシャリ取り', 'Tone-line cleaner'), color: '#9fd0ff', sub: tr('8〜16k になめらかな線を引き、上に出た所だけ削る（反映に十数秒）', 'Cuts only what stands above a smooth line at 8-16 kHz (takes some seconds)') },
   [tr('パンチ', 'Punch')]: { id: 'punch', color: '#ff8a5b', sub: tr('キックとベースの立ち上がり', 'Attack of kick and bass') },
   [tr('グルー', 'Glue')]: { id: 'glue', color: '#58c4ff', sub: tr('全体をまとめるコンプ', 'Compressor that glues the mix together'), meter: 'glue' },
   [tr('カラー／空間', 'Colour / Space')]: { id: 'color', color: '#f6d365', sub: tr('テープの温かさと響き', 'Tape warmth and room') },
@@ -230,7 +232,7 @@ function setOff(ids, off) {
   for (const id of [].concat(ids)) { if (off) cur.off[id] = true; else delete cur.off[id]; }
   refreshUI(); pushParams(); requestSolve();
 }
-const MOD_IDS = ['tone', 'eq', 'dyn', 'punch', 'glue', 'color', 'stereo'];
+const MOD_IDS = ['tone', 'eq', 'line', 'dyn', 'punch', 'glue', 'color', 'stereo'];
 
 // A fader: label / value on top, a track filled from 0 (or the minimum) with a tick at the auto value.
 // log: frequency faders move on a log scale (input position 0..1000)
@@ -285,15 +287,15 @@ function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, 
   return r;
 }
 
-// Reasons the auto pass gave for a key ('' if none). Tone lines are reasoned under 'notch'.
-const whyOf = (auto, key) => auto.reasons.filter((r) => r.key === key || (key === 'notchDb' && r.key === 'notch')).map((r) => r.text).join(' / ');
-// The auto pass changed this control: its value is off the neutral default (the line-cut depth counts when lines were cut).
+// Reasons the auto pass gave for a key ('' if none).
+const whyOf = (auto, key) => auto.reasons.filter((r) => r.key === key).map((r) => r.text).join(' / ');
+// The auto pass changed this control: its value is off the neutral default.
 // A frequency or Q whose band gain is 0 changes nothing, so it only counts with its gain.
 const GAIN_OF = { bassHz: 'bassDb', lowHz: 'lowDb', mudHz: 'mudDb', highHz: 'highShelfDb', eq1Hz: 'eq1Db', eq1Q: 'eq1Db', eq2Hz: 'eq2Db', eq2Q: 'eq2Db', eq3Hz: 'eq3Db', eq3Q: 'eq3Db', eq4Hz: 'eq4Db', eq4Q: 'eq4Db' };
 function autoWhy(auto, key) {
   const a = auto.params;
   if (GAIN_OF[key] && !a[GAIN_OF[key]]) return '';
-  const moved = key === 'notchDb' ? (a.notches || []).length > 0
+  const moved = key === 'lineDb' ? auto.reasons.some((r) => r.key === 'lineDb')
     : typeof DEFAULTS[key] === 'number' && typeof a[key] === 'number' && Math.abs(a[key] - DEFAULTS[key]) > 1e-6
       && !(/Db$/.test(key) && a[key] === 0); // a gain the auto pass set to 0 (“no cut needed”) is not a change to the sound
   return moved ? whyOf(auto, key) || tr('この曲に合わせて自動で調整', 'adjusted for this song by the auto pass') : '';

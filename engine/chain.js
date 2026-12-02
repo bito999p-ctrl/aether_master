@@ -30,6 +30,8 @@ export const DEFAULTS = {
   eq4Hz: 8000, eq4Db: 0, eq4Q: 1.4,
   // static sharp cuts set by the auto pass (steady codec tone lines): [{hz, q}], up to MAX_NOTCH, each cut by notchDb
   notches: [], notchDb: 8,
+  // smooth ceiling line at 8-16 kHz, run on the source before the chain (lineceil.js): height offset (dB), amount (%)
+  lineDb: 0, lineMix: 100,
   // dynamic bells: {id, label, hz, q, depth (dB on loud 15%), ratio, att, rel, thr (calibrated), on,
   //   optional transient detector: fast (max dB), sens, fratio, frel, cap}
   dyn: [],

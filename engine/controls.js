@@ -16,13 +16,16 @@ export const GROUPS = [
     ['highHz', tr('高域シェルフ 周波数', 'High shelf freq'), 2000, 10000, 100, 'Hz'],
     ['highShelfDb', tr('高域シェルフ', 'High shelf'), -8, 3, 0.1, 'dB'],
     ['airDb', tr('エア (16k)', 'Air (16k)'), -4, 5, 0.1, 'dB'],
-    ['notchDb', tr('細い線を削る強さ (8〜16k のピー音)', 'Tone-line cut depth (8-16k)'), 0, 18, 0.1, 'dB'],
   ]],
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)'), [1, 2, 3, 4].flatMap((k) => [
     [`eq${k}Hz`, tr(`バンド${k} 周波数`, `Band ${k} freq`), 20, 20000, 1, 'Hz', true],
     [`eq${k}Db`, tr(`バンド${k} 増減`, `Band ${k} gain`), -12, 12, 0.1, 'dB'],
     [`eq${k}Q`, tr(`バンド${k} 幅 Q（大=狭い）`, `Band ${k} Q (higher = narrower)`), 0.3, 10, 0.1, ''],
   ])],
+  [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)'), [
+    ['lineDb', tr('線の高さ（低い＝深く）', 'Line height (low = deep)'), -6, 6, 0.5, 'dB'],
+    ['lineMix', tr('削る量', 'Amount'), 0, 100, 5, '%'],
+  ]],
   [tr('パンチ', 'Punch'), [
     ['punchDb', tr('アタック (低域)', 'Attack (lows)'), -6, 10, 0.1, 'dB'],
     ['tightDb', tr('余韻の締め', 'Tail tightening'), -4, 0, 0.1, 'dB'],

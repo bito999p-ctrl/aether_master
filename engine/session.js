@@ -7,6 +7,7 @@ import { Space } from './color.js';
 import { Biquad } from './filters.js';
 import { toneScan } from './tonelines.js';
 import { hfHitShare } from './dynamics.js';
+import { lineCeiling } from './lineceil.js';
 import { tr } from './i18n.js';
 import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
@@ -16,6 +17,7 @@ const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0
 export class Session {
   constructor(L, R, fs) {
     this.L = L; this.R = R; this.fs = fs;
+    this.srcL = L; this.srcR = R; this.lineKey = 'none'; // L / R: the source after the smooth ceiling line (ensureLine)
     this.M = new Float32Array(L.length);
     for (let i = 0; i < L.length; i++) this.M[i] = 0.5 * (L[i] + R[i]);
     this.envCache = new Map();
@@ -29,6 +31,19 @@ export class Session {
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
     this.diag.hfHitPct = hfHitShare(this.M, this.fs);
     return this.diag;
+  }
+  // The source with everything above the smooth 8-16 kHz line taken down to it, for these params (lineceil.js).
+  // Every render starts here; the two last settings are kept, so module on/off and undo are instant.
+  ensureLine(p, onProgress) {
+    const amount = p.off && p.off.line ? 0 : Math.max(0, Math.min(1, (p.lineMix ?? 100) / 100)), lineDb = p.lineDb ?? 0;
+    const key = amount > 0 ? `${lineDb}|${amount}` : 'none';
+    if (key === this.lineKey) return;
+    const cache = this.lineCache ||= new Map();
+    let o = key === 'none' ? { L: this.srcL, R: this.srcR } : cache.get(key);
+    if (!o) o = lineCeiling(this.srcL, this.srcR, this.fs, { lineDb, amount }, onProgress);
+    if (key !== 'none') { cache.delete(key); cache.set(key, o); if (cache.size > 2) cache.delete(cache.keys().next().value); }
+    this.L = o.L; this.R = o.R; this.lineKey = key;
+    this.preKey = ''; if (this.exCache) this.exCache = {};
   }
   auto() { return prescribe(this.diag); }
 
@@ -47,7 +62,7 @@ export class Session {
       [tr('低域のふくらみ', 'low-end bloom'), (a, p) => tameLow(a, this.masterLh(p), this.diag.loudSpec)],
       [tr('キックの出すぎ', 'kick excess'), (a, p) => tameKick(a, this.kickExcess(p))],
       [tr('高域の抑え', 'high-band bells'), (a) => restHighBells(a)],
-      [tr('ピー音（8〜16k の細い線）', 'tone lines (8-16k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
+      [tr('シャリシャリした線（8〜16k）', 'shrill tone lines (8-16k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
       [tr('10k 付近の痛さ', '10k harshness'), (a) => (a.decisions.tenLines ? a : tameTen(a, this.diag.loudSpec, this.fs))],
       ...[0, 1].map(() => [tr('高域の持ち上げすぎ', 'high lift, on the finished master'), (a, p) => (a.decisions.liftAimDb != null ? trimLift(a, this.masterHf(p), this.diag.loudSpec) : a)]),
     ];
@@ -55,6 +70,7 @@ export class Session {
     const say = (i, text) => (f) => onProgress((i + Math.min(1, Math.max(0, f))) / T, `${tr('自動設定', 'Auto')} ${i + 1}/${T}${tr('：', ': ')}${text}`);
     // first solve: whole song, exact. Re-solves after a fix: drive from the 8 excerpts (+ the offset measured at
     // the first solve) and only the song render the next check needs; render() trims the last 0.1 LU anyway.
+    this.ensureLine(applyPrefs(auto.params, prefs), say(0, tr('シャリシャリした線を切り取り中', 'cutting the shrill tone lines')));
     const solve = (i, text, fast) => { const p = this.calibrate(applyPrefs(auto.params, prefs)); p.driveDb = this.solveLoudness(p, say(i, text), { fast, withPre: true }); return p; };
     let p = solve(0, tr('音量を目標に合わせ中', 'matching the target loudness'), false);
     checks.forEach(([name, check], k) => {
@@ -86,7 +102,7 @@ export class Session {
     if (p.glueDepth != null && !(p.glueDepth > 0)) p.glueThr = 0;
     else if (p.glueDepth > 0) {
       const key = `glue|${p.glueRelPeak}|${p.glueRelRms}`;
-      if (!this.envCache.has(key)) this.envCache.set(key, glueLevels(this.L, this.R, this.fs, { releasePeak: p.glueRelPeak, releaseRms: p.glueRelRms }));
+      if (!this.envCache.has(key)) this.envCache.set(key, glueLevels(this.srcL, this.srcR, this.fs, { releasePeak: p.glueRelPeak, releaseRms: p.glueRelRms }));
       // levels are on the raw source: the threshold follows the input trim and what the tone EQ does
       // to the loud-part spectrum above the 100 Hz sidechain filter
       const thr = this.memo(`glueThr|${key}|${p.glueDepth}|${p.glueRatio}|${p.glueAttack}`,
@@ -161,6 +177,7 @@ export class Session {
   // withPre (with fast): also render the whole-song pre for these params, so the auto checks can measure the
   // master, but skip the whole-song drive search (auto pass re-solves, 2026-12-02: about a third of each re-solve).
   solveLoudness(params, onProgress = () => {}, { fast = false, withPre = false } = {}) {
+    this.ensureLine(params, onProgress);
     const key = preKey(params);
     const hasEx = !!this.excerptSpans();
     let exDrive = null;
@@ -220,18 +237,19 @@ export class Session {
   sourceLtas(target) {
     if (!this.srcLt) {
       const spans = this.excerptSpans();
-      let L = this.L, R = this.R;
+      let L = this.srcL, R = this.srcR;
       if (spans) {
         const len = spans.reduce((a, x) => a + x.e - x.s, 0);
         L = new Float32Array(len); R = new Float32Array(len);
         let o = 0;
-        for (const { s, e } of spans) { L.set(this.L.subarray(s, e), o); R.set(this.R.subarray(s, e), o); o += e - s; }
+        for (const { s, e } of spans) { L.set(this.srcL.subarray(s, e), o); R.set(this.srcR.subarray(s, e), o); o += e - s; }
       }
       this.srcLt = { db: ltas(L, R, this.fs), lufs: integrated(L, R, this.fs) };
     }
     return { db: this.srcLt.db, offsetDb: target - this.srcLt.lufs };
   }
   masterLtas(params) {
+    this.ensureLine(params);
     const key = preKey(params), ex = !!this.excerptSpans();
     const c = ex ? (this.exCache ||= {}) : this;
     if (c.preKey !== key) {
@@ -265,6 +283,7 @@ export class Session {
 
   // Final render with a true-peak safety pass (like chain_j.limit()).
   render(params, onProgress, outFs = this.fs) {
+    this.ensureLine(params);
     let p = { ...params };
     let out = renderOffline(this.L, this.R, this.fs, p, { onProgress });
     // fast (excerpt) solves can be a little off: nudge the drive once or twice

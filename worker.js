@@ -3,22 +3,34 @@
 import { Session } from './engine/session.js';
 import { tr } from './engine/i18n.js';
 
-let s = null;
+let s = null, sentLine = 'none';
 const post = (type, data = {}, transfer = []) => self.postMessage({ type, ...data }, transfer);
 const progress = (stage) => (f) => post('progress', { stage, f });
+
+// the preview plays the source after the smooth line: send it whenever the line changed
+function postLine() {
+  if (s.lineKey === sentLine) return;
+  sentLine = s.lineKey;
+  const L = s.L.slice(), R = s.R.slice();
+  post('line', { L, R }, [L.buffer, R.buffer]);
+}
 
 self.onmessage = (e) => {
   const m = e.data;
   try {
     if (m.type === 'load') {
-      s = new Session(m.L, m.R, m.fs);
+      s = new Session(m.L, m.R, m.fs); sentLine = 'none';
       const diag = s.analyze(progress(tr('解析', 'Analysing')));
       // auto prescription + master-measured fixes (fizz / grit, over-cut or too-dark highs, kick guard)
       const { auto, params: p } = s.autoMaster(m.prefs, (f, text) => post('progress', { stage: text, text, f }));
+      postLine();
       post('analyzed', { diag: { ...diag, sectionLufs: undefined }, auto, params: p,
         ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });
     } else if (m.type === 'solve') {
       // recalibrate (dyn depth / punch) and re-lock loudness for edited params
+      const msg = tr('シャリシャリした線を切り取り中', 'cutting the shrill tone lines');
+      s.ensureLine(m.params, (f) => post('progress', { stage: msg, text: msg, f }));
+      postLine();
       const p = s.calibrate(m.params);
       if (m.lockLoudness) p.driveDb = s.solveLoudness(p, progress(tr('ラウドネス', 'Loudness')), { fast: true });
       post('solved', { id: m.id, params: p, ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });

@@ -21,8 +21,11 @@ class MasterProcessor extends AudioWorkletProcessor {
   onMessage(m) {
     switch (m.type) {
       case 'load':
-        this.L = m.L; this.R = m.R; this.pos = 0; this.playing = false;
+        this.L = this.srcL = m.L; this.R = this.srcR = m.R; this.pos = 0; this.playing = false;
         this.chain.reset(); this.meter.reset();
+        break;
+      case 'swap': // the source after the smooth line (same length): the chain plays it, bypass keeps the original
+        if (this.L && m.L.length === this.L.length) { this.L = m.L; this.R = m.R; }
         break;
       case 'params': this.chain.setParams(m.params); break;
       case 'play': this.playing = true; break;
@@ -46,7 +49,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     this.chain.pos = this.pos; // timeline for the section automation (seek / loop safe)
     this.chain.process(bl, br, n); // always run so switching back is seamless
     if (this.bypass) {
-      const lat = this.chain.latency, g = this.bypassGain;
+      const lat = this.chain.latency, g = this.bypassGain, { srcL: L, srcR: R } = this;
       for (let i = 0; i < n; i++) {
         const k = this.pos + i - lat;
         bl[i] = k >= 0 && k < N ? L[k] * g : 0; br[i] = k >= 0 && k < N ? R[k] * g : 0;
