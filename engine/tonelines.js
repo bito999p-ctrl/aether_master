@@ -26,7 +26,8 @@ function power(n) {
 const db = (p) => 10 * Math.log10(p + 1e-30);
 const med = (a) => { const s = Float64Array.from(a).sort(); return s[s.length >> 1]; };
 
-// Lines in a set of frames: local max >= 6 dB over the ±150 Hz median of the mean spectrum, and >= 6 dB over its
+// Lines in a set of frames: local max >= 6 dB (ROUND_PROM at a multiple of 200 Hz) over the ±150 Hz median of the
+// mean spectrum, and >= 6 dB over its
 // ±28-bin median in at least `minPersist` of the frames.
 function detect(F, k0, df, half, lo, hi, minPersist) {
   const K = F[0].length, mean = new Float64Array(K);
@@ -36,7 +37,7 @@ function detect(F, k0, df, half, lo, hi, minPersist) {
     const hz = (k + k0) * df; if (hz < lo || hz >= hi) continue;
     if (!(d[k] >= d[k - 1] && d[k] > d[k + 1])) continue;
     const prom = d[k] - med(d.slice(k - half, k + half + 1));
-    if (!(prom >= 6)) continue;
+    if (!(prom >= (Math.abs(hz - 200 * Math.round(hz / 200)) <= 4 ? ROUND_PROM : 6))) continue;
     let hit = 0;
     for (const f of F) {
       const pk = Math.max(f[k - 2], f[k - 1], f[k], f[k + 1], f[k + 2]);
@@ -53,6 +54,12 @@ function detect(F, k0, df, half, lo, hi, minPersist) {
 // whole-song view misses them. Section lines: the same test per 20 s window (hop 10 s, all frames of the window
 // except silence 20 dB under the song's median), persist >= 0.4; a line counts when it shows in >= 2 windows
 // (within 8 Hz) and reaches >= 8 dB in one of them. On 13 test songs this adds 0-4 lines (creamsoda, gusha: none).
+// 2026-12-02.8 (「シャリシャリ系徹底的になくしたい」, checked on おんなじ 8-20 kHz): codec lines also sit outside 9-13k
+// (14400 Hz +9 dB over the whole song, 14600 / 14800 / 15400 / 13600 / 8800), and 10368 Hz (+7 dB, persist 0.50) fell
+// just under the whole-song test. Nearly every line cut on 13 test songs sits exactly on a multiple of 200 Hz
+// (9200, 10600, 12400, 14400 ...), where a song note rarely stays within 4 Hz, so those count from 5 dB; whole-song
+// persist 0.5 -> 0.45; the scan runs over prescribe.js PIN_LO-PIN_HI (8-16 kHz).
+export const WHOLE_PERSIST = 0.45, ROUND_PROM = 5;
 export const SEC_WIN_S = 20, SEC_PERSIST = 0.4, SEC_MIN_WINDOWS = 2, SEC_MIN_PROM = 8;
 
 // { lines: whole-song lines sorted by prominence, section: part-song lines { hz, promDb (max over windows), windows } }
@@ -63,7 +70,7 @@ export function toneScan(M, fs, lo = 9500, hi = 13000, n = 32768) {
   const fr = [], tot = [];
   for (let i = 0; i < nf; i++) { const r = fft(M, i * hop, k0, k1); fr.push(r.band); tot.push(r.tot); }
   const sorted = Float64Array.from(tot).sort(), thr = sorted[Math.floor(0.7 * nf)];
-  const lines = detect(fr.filter((_, i) => tot[i] >= thr), k0, df, half, lo, hi, 0.5).sort((a, b) => b.promDb - a.promDb);
+  const lines = detect(fr.filter((_, i) => tot[i] >= thr), k0, df, half, lo, hi, WHOLE_PERSIST).sort((a, b) => b.promDb - a.promDb);
   const quiet = sorted[nf >> 1] * 1e-2, W = Math.round(SEC_WIN_S * fs / hop), S = W >> 1, sec = [];
   for (let a = 0; a < Math.max(1, nf - W + 1); a += S) {
     const F = []; for (let i = a; i < Math.min(nf, a + W); i++) if (!(tot[i] < quiet)) F.push(fr[i]);

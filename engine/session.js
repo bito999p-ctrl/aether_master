@@ -47,7 +47,7 @@ export class Session {
       [tr('低域のふくらみ', 'low-end bloom'), (a, p) => tameLow(a, this.masterLh(p), this.diag.loudSpec)],
       [tr('キックの出すぎ', 'kick excess'), (a, p) => tameKick(a, this.kickExcess(p))],
       [tr('高域の抑え', 'high-band bells'), (a) => restHighBells(a)],
-      [tr('ピー音（9〜13k の細い線）', 'tone lines (9-13k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
+      [tr('ピー音（8〜16k の細い線）', 'tone lines (8-16k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
       [tr('10k 付近の痛さ', '10k harshness'), (a) => (a.decisions.tenLines ? a : tameTen(a, this.diag.loudSpec, this.fs))],
     ];
     const T = checks.length + 1;

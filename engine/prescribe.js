@@ -450,8 +450,12 @@ export function tameTen(auto, spec, fs) {
 // (300 was set for the old Q15 bells, which covered their neighbours; a Q40 bell is ~250 Hz wide at -3 dB, so a
 // line 200 Hz away stayed, e.g. Awaken 10366 next to 10200), MAX_NOTCH 8 -> 10.
 // Songs without lines keep tameTen's broad bell.
-export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 40, PIN_DB = -8;
-export const PIN_LO = 9000, PIN_HI = 13000, PIN_GAP = 150, LINE_Q = 40;
+// 2026-12-02.8 (「シャリシャリ系徹底的になくしたい」): a Q40 -8 dB bell lowers the line and its ±150 Hz alike, so the line
+// still stood out of its lowered floor (おんなじ 9200 Hz: +11 -> +7 dB). Q120 -12 dB takes the lines down to their floor
+// (+1 dB or under on 14 lines) and costs about the same overall: on 13 songs 1.0-1.3x the old 8-16 kHz loss with
+// about twice the lines. Range 9-13k -> 8-16k, up to 24 cuts (chain.js MAX_NOTCH).
+export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 120, PIN_DB = -12;
+export const PIN_LO = 8000, PIN_HI = 16000, PIN_GAP = 150, LINE_Q = 120;
 export function pinTen(auto, lines, section = []) {
   if (!(lines && lines.length) && !(section && section.length)) return auto;
   const inBand = (l) => l.hz >= PIN_LO && l.hz < PIN_HI;
@@ -468,7 +472,7 @@ export function pinTen(auto, lines, section = []) {
   p.notches = picks.map((l) => ({ hz: l.hz, q: l.q })); p.notchDb = -PIN_DB; // strength: Tone slider notchDb
   const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB${l.section ? '、曲の一部' : ''}, Q${l.q}）`).join('・');
   return { ...auto, params: p, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'notch', text: tr(
-    `大きい場面で鳴り続ける高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（10k あたりの痛さを取る。強さはトーンの「細い線を削る強さ」で変えられる）`,
+    `大きい場面で鳴り続ける高い音程の線 ${list} → それぞれ鋭く ${-PIN_DB} dB 下げる（8〜16k のシャリシャリした機械的な線を取る。強さはトーンの「細い線を削る強さ」で変えられる）`,
     `Steady codec tone lines in the loud parts at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB${l.section ? ', part of the song' : ''}, Q${l.q})`).join(', ')} → sharp ${PIN_DB} dB cuts`) }] };
 }
 const HIGH_BELLS = ['high', 'fizz', 'top'];
