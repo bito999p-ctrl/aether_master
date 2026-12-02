@@ -443,8 +443,10 @@ export function tameTen(auto, spec, fs) {
 // ("同じような線があれば削る", without a listening test). The zone picks keep the approved Q15 cut; every other
 // line from PIN_LO to PIN_HI gets a narrower Q40 cut (Q15 on all of them averaged -5 dB over 9-13 kHz on
 // Awaken: a broad darkening, not a line cut). Lines closer than PIN_GAP to an earlier pick are covered by it.
+// 2026-12-02.6 (user 「広くて無駄なとこを削ってるんだったらもっと細く」): zone picks Q15 -> Q40 too. Measured on 10 zone
+// lines: the line itself drops -8.0 dB either way (lines drift sd <= 5 Hz), the +-700 Hz around it -2.8 -> -1.0 dB.
 // Songs without lines keep tameTen's broad bell.
-export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 15, PIN_DB = -8;
+export const PIN_ZONES = [[10000, 10800], [11900, 12700]], PIN_Q = 40, PIN_DB = -8;
 export const PIN_LO = 9000, PIN_HI = 13000, PIN_GAP = 300, LINE_Q = 40;
 export function pinTen(auto, lines) {
   if (!lines || !lines.length) return auto;
