@@ -170,15 +170,12 @@
   .card h3, .sec { margin: 0 0 10px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 
   /* recommendations */
-  #recs p { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+  #recs p, #genres p:first-child { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
   #recs p.rh, #genres p.rh { color: var(--text); font-weight: 600; }
   #recs p.rh small, #genres p.rh small { display: block; color: var(--muted); font-weight: 400; }
-  .recrow { display: flex; gap: 12px; align-items: center; padding: 8px 10px; margin-bottom: 6px; background: var(--cyan-soft); border: 1px solid rgba(88,196,255,.28); border-radius: var(--r); }
-  .recrow:last-child { margin-bottom: 0; }
-  .recrow button { flex: none; background: var(--cyan); color: #04121c; border-color: var(--cyan); font-weight: 600; }
-  .recrow button:hover:not(:disabled) { background: #86d6ff; border-color: #86d6ff; }
-  .recrow button.on, .recrow button.on:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #1a1204; }
-  .recrow span { font-size: 12px; }
+  .reclist { display: flex; flex-wrap: wrap; gap: 8px; }
+  .reclist button { background: var(--cyan-soft); border: 1px solid rgba(88,196,255,.45); color: var(--text); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; }
+  .reclist button.on, .reclist button.on:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #1a1204; }
 
   /* taste axes */
   #spices h4 { margin: 18px 0 8px; font-size: 11px; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
@@ -208,7 +205,24 @@
   .genreGrid button.side { width: auto; min-height: 0; padding: 5px 12px; font-size: 12px; border-radius: 999px; }
   .genreHint { margin: 7px 0 0; min-height: 18px; color: var(--muted); font-size: 12px; }
   .card.slim { padding-top: 10px; padding-bottom: 10px; } #genres p.rh { margin: 0 0 6px; }
-  #driftSlot { margin-bottom: 12px; } #driftSlot:empty { display: none; }
+  /* AUTO: one line each, tap to open */
+  .ezbox { padding: 0; overflow: hidden; } #kickSlot { border-top: 1px solid var(--line); }
+  .ezbox:not(:has(.mod)) { display: none; } #driftSlot:empty, #kickSlot:empty { display: none; }
+  #tab-easy .ezbox .mod { border: 0; border-radius: 0; background: none; }
+  #tab-easy .ezbox .mod header { border: 0; padding: 11px 14px; cursor: pointer; }
+  #tab-easy .ezbox .mt b::after { display: none; }
+  #tab-easy .ezbox .mt small, #tab-easy .ezbox .mreset { display: none; }
+  .mt small.ezs { display: none; }
+  #tab-easy .ezbox .mt small.ezs { display: block; }
+  #tab-easy .ezbox .mod:not(.ezopen) .mbody, #tab-easy .ezbox .mod:not(.ezopen) .mm { display: none; }
+  #tab-easy .ezbox header::after, .ez > summary::after { content: "\203A"; flex: none; color: var(--muted); font-size: 18px; line-height: 1; transition: transform .15s; }
+  #tab-easy .ezbox .ezopen header::after, .ez[open] > summary::after { transform: rotate(90deg); }
+  .ez > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; font-size: 13px; }
+  .ez > summary::-webkit-details-marker { display: none; }
+  .ez > summary span { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ez > summary span.on { color: var(--accent); }
+  .ez > summary + div { margin-top: 12px; }
+  .mbody.drift.kick { display: block; }
   .drift .sum { display: none; grid-column: 1 / -1; color: var(--muted); font-size: 12px; font-family: var(--mono); }
   .drift .more { display: none; justify-self: start; padding: 3px 12px; font-size: 12px; }
   #driftSlot .drift .more, #driftSlot .mod:not(.open) .drift .sum { display: block; }
@@ -372,7 +386,6 @@
     .axis { grid-template-columns: 1fr 84px 1fr; gap: 6px; }
     .side { padding: 7px 8px; font-size: 12px; }
     .side small { font-size: 10px; }
-    .recrow { flex-direction: column; align-items: stretch; gap: 6px; }
     .cols { grid-template-columns: 1fr; }
     #groups { grid-template-columns: 1fr; }
     .infocols { grid-template-columns: 1fr; }
@@ -506,10 +519,10 @@
   </div>
 
   <section id="tab-easy">
-    <div class="card slim"><div id="genres"></div></div>
-    <div id="driftSlot"></div>
     <div class="card" id="spicePanel"><div id="recs"></div></div>
-    <div class="card"><div id="spices"></div></div>
+    <div class="card ezbox"><div id="driftSlot"></div><div id="kickSlot"></div></div>
+    <details class="card ez" open><summary><b id="genreT"></b><span id="genreNow"></span></summary><div id="genres"></div></details>
+    <details class="card ez" open><summary><b id="spiceT"></b><span id="spiceNow"></span></summary><div id="spices"></div></details>
   </section>
 
   <section id="tab-adv" class="hidden">

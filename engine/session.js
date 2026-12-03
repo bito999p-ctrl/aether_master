@@ -6,7 +6,7 @@ import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
 import { toneScan } from './tonelines.js';
-import { hfHitShare } from './dynamics.js';
+import { hfHitShare, kickHits } from './dynamics.js';
 import { lineCeiling } from './lineceil.js';
 import { lowDrift, fixDrift, bandMap, DRIFT_SEVERE } from './lowdrift.js';
 import { tr } from './i18n.js';
@@ -30,6 +30,7 @@ export class Session {
     this.diag.microCrestDb = microCrest(this.M, this.fs);
     { const t = toneScan(this.M, this.fs, PIN_LO, PIN_HI); this.diag.tenLines = t.lines; this.diag.tenSecLines = t.section; }
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
+    this.diag.kickHits = kickHits(this.M, this.fs);
     this.diag.hfHitPct = hfHitShare(this.M, this.fs);
     this.diag.lowDrift = lowDrift(this.srcL, this.srcR, this.fs);
     return this.diag;
@@ -129,6 +130,7 @@ export class Session {
     const p = structuredClone(params);
     if (this.diag && this.diag.lowDrift && p.driftMix > 0) p.driftMoves = this.diag.lowDrift.moves.map(({ lo, hi, t0, t1 }) => ({ lo, hi, t0, t1 }));
     else delete p.driftMoves;
+    p.kickRef = this.diag && this.diag.kickHits ? this.diag.kickHits.ref : null;
     for (const d of p.dyn) {
       const key = `${d.hz}|${d.q}|${d.att}|${d.rel}`;
       if (!this.envCache.has(key)) this.envCache.set(key, bandEnvelope(this.M, this.fs, d));

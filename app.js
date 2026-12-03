@@ -63,7 +63,9 @@ function onWorker(m) {
   if (m.type === 'line') return node.port.postMessage({ type: 'swap', L: m.L, R: m.R }, [m.L.buffer, m.R.buffer]); // the source after the smooth line: what the preview plays
   if (m.type === 'analyzed') {
     diag = m.diag; lastAuto = m.auto; rawAuto = m.auto.params; start = { ...m.params, off: {} }; // late low end: on when the auto pass found a clear case; otherwise the standard strength waits behind the switch
-    if (!(start.driftMix > 0)) Object.assign(start, { driftMix: 100, off: { drift: true } }); driftRep = null; driftKey = '';
+    if (!(start.driftMix > 0)) Object.assign(start, { driftMix: 100, off: { drift: true } });
+    if (!(start.kickMix > 0)) { start.kickMix = 60; start.off = { ...start.off, kick: true }; } // kick control: always there, off until the user wants it
+    driftRep = null; driftKey = '';
     cur = structuredClone(start); solvedAt = targetKey();
     spiceLv = {}; spiceStack = {}; genre = null; history = []; $('undo').disabled = true;
     buildUI(m.auto); renderSpices(); spiceMsg('');
@@ -171,7 +173,7 @@ function onMeter(m) {
     const el = rows['dyn:' + d.id]?.gr; if (!el) return;
     el.firstChild.style.width = pct(m.dyn[i], 6); el.title = m.dyn[i] > 0.05 ? `${tr('今', 'Now')} -${m.dyn[i].toFixed(1)} dB` : '';
   });
-  for (const [k, v] of [['glue', m.glue], ['limiter', m.limiter]]) {
+  for (const [k, v] of [['glue', m.glue], ['kick', m.kick || 0], ['limiter', m.limiter]]) {
     const mm = modMeters[k]; if (!mm) continue;
     mm.bar.style.width = pct(Math.abs(v), 8); mm.val.textContent = gr(v);
   }
@@ -198,6 +200,7 @@ const MODS = {
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)')]: { id: 'eq', title: tr('手動EQ', 'Manual EQ'), color: '#c58bff', sub: tr('特定の帯域をピンポイントで削る・足す', 'Cut or boost a specific band precisely'), wide: true },
   [tr('後半の低音補正', 'Late low-end control')]: { id: 'drift', title: tr('後半の低音補正', 'Late low-end control'), color: '#ffc38a', wide: true, sub: tr('後半で低音だけが大きくなる曲の、増えた低音だけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the lows that grow late in the song. Compare with the switch') },
   [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)')]: { id: 'line', title: tr('シャリシャリ取り', 'Tone-line cleaner'), color: '#9fd0ff', sub: tr('8〜16k になめらかな線を引き、上に出た所だけ削る（反映に十数秒）', 'Cuts only what stands above a smooth line at 8-16 kHz (takes some seconds)') },
+  [tr('キックを抑える', 'Kick control')]: { id: 'kick', title: tr('キックを抑える', 'Kick control'), color: '#ff9f7a', wide: true, meter: 'kick', sub: tr('強すぎるキックだけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the kicks that are too strong. Compare with the ON / OFF switch') },
   [tr('パンチ', 'Punch')]: { id: 'punch', color: '#ff8a5b', sub: tr('キックとベースの立ち上がり', 'Attack of kick and bass') },
   [tr('グルー', 'Glue')]: { id: 'glue', color: '#58c4ff', sub: tr('全体をまとめるコンプ', 'Compressor that glues the mix together'), meter: 'glue' },
   [tr('カラー／空間', 'Colour / Space')]: { id: 'color', color: '#f6d365', sub: tr('テープの温かさと響き', 'Tape warmth and room') },
@@ -232,6 +235,7 @@ const updMod = (mod) => {
   const off = !!(mod.id && cur.off?.[mod.id]);
   mod.el.classList.toggle('bypassed', off);
   if (mod.id === 'drift' && driftMod === mod) showDrift();
+  if (mod.id === 'kick' && kickMod === mod) showKick();
   mod.el.classList.toggle('dirty', off !== !!(mod.id && start.off?.[mod.id]) || mod.rows.some((r) => r.row.classList.contains('changed')));
 };
 // switch modules off (bypass) / on; values are kept, the engine just runs them flat
@@ -240,7 +244,7 @@ function setOff(ids, off) {
   for (const id of [].concat(ids)) { if (off) cur.off[id] = true; else delete cur.off[id]; }
   refreshUI(); pushParams(); requestSolve();
 }
-const MOD_IDS = ['tone', 'eq', 'line', 'drift', 'dyn', 'punch', 'glue', 'color', 'stereo'];
+const MOD_IDS = ['tone', 'eq', 'line', 'drift', 'kick', 'dyn', 'punch', 'glue', 'color', 'stereo'];
 
 // A fader: label / value on top, a track filled from 0 (or the minimum) with a tick at the auto value.
 // log: frequency faders move on a log scale (input position 0..1000)
@@ -317,8 +321,44 @@ const DRIFT_KEYS = ['driftMix'];
 let driftHome = null;
 function placeDrift() {
   if (!driftMod) return;
+  if (kickMod) { if (document.querySelector('.tab.on')?.dataset.tab === 'easy') $('kickSlot').replaceChildren(kickMod.el); else if (kickHome?.isConnected) kickHome.after(kickMod.el); }
   if (document.querySelector('.tab.on')?.dataset.tab === 'easy') $('driftSlot').replaceChildren(driftMod.el);
   else if (driftHome?.isConnected) driftHome.after(driftMod.el);
+}
+// kick control: always in AUTO as well; off until switched on
+let kickMod = null, kickHome = null;
+const KICK_SET = [[tr('弱め', 'Light'), 30], [tr('標準', 'Standard'), 60], [tr('強め', 'Strong'), 100]];
+// AUTO shows these two as single rows; tap the row to open
+function ezRow(mod) {
+  mod.el.querySelector('.mt').append(Object.assign(document.createElement('small'), { className: 'ezs' }));
+  mod.el.querySelector('header').addEventListener('click', (e) => { if (!e.target.closest('button') && mod.el.closest('#tab-easy')) mod.el.classList.toggle('ezopen'); });
+}
+const ezText = (mod, t) => { const s = mod.el.querySelector('.ezs'); if (s) s.textContent = t; };
+function buildKick(mod, defs) {
+  const was = kickMod?.el.classList.contains('ezopen');
+  kickMod = mod; ezRow(mod); mod.el.classList.toggle('ezopen', !!was);
+  $('kickSlot').replaceChildren();
+  kickHome = document.createComment('kick'); mod.el.before(kickHome);
+  mod.body.classList.add('drift', 'kick');
+  mod.body.innerHTML = '<div class="dv"></div><div class="db"></div><div class="dk"></div>';
+  for (const [name, v] of KICK_SET) {
+    const b = Object.assign(document.createElement('button'), { textContent: name });
+    b.onclick = () => { snapshot(); cur.kickMix = v; setOff('kick', false); };
+    mod.body.querySelector('.db').append(b);
+  }
+  for (const [key, label, min, max, step, unit] of defs) fader(mod, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { parent: mod.body.querySelector('.dk') });
+  showKick();
+}
+function showKick() {
+  const q = (c) => kickMod.body.querySelector(c), off = !!cur.off?.kick, k = diag?.kickHits;
+  KICK_SET.forEach(([, v], i) => q('.db').children[i].classList.toggle('on', !off && Math.abs(cur.kickMix - v) < 1e-6));
+  const mm = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const big = k ? k.hits.filter(([, v]) => v > 2).length : 0, top = k ? k.hits.reduce((a, b) => (b[1] > a[1] ? b : a)) : null;
+  const head = !k ? tr('この曲ではキックを見つけられませんでした', 'No kicks found in this song')
+    : big ? tr(`ふだんより 2 dB 以上強い一発が ${big} 回（最大 +${top[1].toFixed(1)} dB、${mm(top[0])}）`, `${big} hits are 2 dB or more above the usual (max +${top[1].toFixed(1)} dB at ${mm(top[0])})`)
+      : tr('飛び出した一発は見つかりませんでした', 'No hit stands out');
+  ezText(kickMod, !k ? head : big ? tr(`強い一発が ${big} 回（${mm(top[0])} など）`, `${big} strong hits (e.g. ${mm(top[0])})`) : tr('強い一発なし', 'No strong hits'));
+  q('.dv').innerHTML = `<b class="lv${big ? 1 : 0}">${head}</b><span>${off ? tr('今は OFF（音は変わっていません）', 'OFF now (sound unchanged)') : tr('今は ON。弱め＝飛び出した一発だけ、強め＝キック全体を抑えます', 'ON now. Light = only the hits that stand out, Strong = all kicks')}</span>`;
 }
 function askDrift() {
   const key = JSON.stringify(DRIFT_KEYS.map((k) => cur[k]));
@@ -327,7 +367,8 @@ function askDrift() {
   worker.postMessage({ type: 'drift', key, params: { driftMix: cur.driftMix } });
 }
 function buildDrift(mod, defs) {
-  driftMod = mod;
+  const was = driftMod?.el.classList.contains('ezopen');
+  driftMod = mod; ezRow(mod); mod.el.classList.toggle('ezopen', !!was);
   $('driftSlot').replaceChildren();
   driftHome = document.createComment('drift'); mod.el.before(driftHome);
   mod.body.classList.add('drift');
@@ -377,11 +418,12 @@ function showDrift() {
   if (!driftMod) return;
   const q = (c) => driftMod.body.querySelector(c), r = driftRep, off = !!cur.off?.drift;
   DRIFT_SET.forEach(([, v], i) => q('.db').children[i].classList.toggle('on', !off && DRIFT_KEYS.every((k, j) => Math.abs(cur[k] - v[j]) < 1e-6)));
-  if (!r) { q('.dv').textContent = tr('この曲を調べています…', 'Checking this song…'); q('.dl').innerHTML = q('.dh').innerHTML = q('.sum').textContent = ''; return; }
+  if (!r) { ezText(driftMod, tr('調べています…', 'Checking…')); q('.dv').textContent = tr('この曲を調べています…', 'Checking this song…'); q('.dl').innerHTML = q('.dh').innerHTML = q('.sum').textContent = ''; return; }
   const isNew = r.moves.some((v) => v.kind === 'new'), lvl = r.severity >= 250 ? 2 : r.severity >= 100 ? 1 : 0;
   const mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`, sg = (v) => (v > 0 ? '+' : '') + v.toFixed(1);
   const head = isNew ? tr('途中から新しい低音が入っています', 'A new low layer enters mid-song')
     : [tr('この曲には必要なさそうです', 'Probably not needed for this song'), tr('低音が少し増えています。気になるときだけ使ってください', 'The lows grow a little. Use it only if it bothers you'), tr('後半で低音だけが大きくなっています', 'Only the lows grow in the second half')][lvl];
+  ezText(driftMod, isNew ? tr('途中から新しい低音あり', 'A new low layer enters') : [tr('この曲は不要そう', 'Probably not needed'), tr('少し増えています', 'Grows a little'), tr('後半で低音だけ増えています', 'Only the lows grow')][lvl]);
   q('.dv').innerHTML = `<b class="lv${isNew ? 1 : lvl}">${head}</b><span>${off ? tr('今は OFF（音は変わっていません）。数字は ON にしたときの予想です', 'OFF now (sound unchanged). The figures show what ON would do') : r.moves.length ? tr('今は ON。増えた低音だけを下げています（音量は調整しません）', 'ON now: only the grown lows are taken down (level is not ridden)') : tr('今は ON ですが、下げる所がないので音は変わりません', 'ON, but there is nothing to take down')}</span>${isNew ? `<span>${tr('意図した楽器なら OFF のままに。余計な低音なら ON にしてください', 'Leave it off if the instrument is intended; switch on if it is unwanted')}</span>` : ''}`;
   drawDriftMap();
   const row = (a, b, c) => { const m = Math.max(6, b), w = (v) => Math.min(100, Math.max(0, v) / m * 100); return `<div class="dr"><span>${a}</span><em><i style="width:${w(b)}%;background:#f0803c"></i><i style="width:${w(c)}%;background:#5aa9ff"></i></em><b>${sg(b)} → ${sg(c)} dB</b></div>`; };
@@ -406,6 +448,7 @@ function buildUI(auto) {
     const mod = makeModule(g, meta, title);
     if (title === GROUPS[1][0]) { buildEq(mod, defs, auto); continue; }
     if (meta.id === 'drift') { buildDrift(mod, defs); continue; }
+    if (meta.id === 'kick') { buildKick(mod, defs); continue; }
     for (const [key, label, min, max, step, unit, log] of defs) {
       fader(mod, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { log, why: autoWhy(auto, key) });
     }
@@ -541,7 +584,7 @@ function pickGenre(id) {
 function renderGenres() {
   const guess = guessGenre(diag, lastAuto.decisions);
   const box = $('genres');
-  box.innerHTML = tr('<p class="rh">ジャンルに寄せる<small>★ は分析からの推定。もう一度押すと外れます</small></p>', '<p class="rh">Lean toward a genre<small>★ = guessed from the analysis. Tap again to remove</small></p>');
+  box.innerHTML = tr('<p>★ は分析からの推定。もう一度押すと外れます</p>', '<p>★ = guessed from the analysis. Tap again to remove</p>');
   const grid = document.createElement('div'); grid.className = 'genreGrid';
   for (const g of GENRES) {
     const b = document.createElement('button');
@@ -558,6 +601,9 @@ function renderGenres() {
   const say = (g) => { hint.textContent = g ? `${g.label}: ${g.hint} — ${tr(`${g.use}に・${g.lufs} LUFS`, `${g.use} · ${g.lufs} LUFS`)}` : ''; };
   say(home);
   box.append(grid, hint);
+  $('genreT').textContent = tr('ジャンルに寄せる', 'Lean toward a genre');
+  $('genreNow').textContent = !home ? '' : genre ? `✓ ${home.label}` : `★ ${home.label}`;
+  $('genreNow').classList.toggle('on', !!genre);
 }
 function renderSpices() {
   renderGenres();
@@ -566,17 +612,20 @@ function renderSpices() {
   const box0 = $('recs'); box0.innerHTML = '';
   if (!recs.length) box0.innerHTML = tr('<p>自動設定でバランスは取れています。気になるところだけ下のボタンで調整してください</p>', '<p>The auto settings are already balanced. Use the buttons below only for what bothers you</p>');
   else {
-    box0.innerHTML = tr('<p class="rh">この曲へのおすすめ<small>押すと1段かかります。A/B で聴き比べて、好みでなければ「↶ 元に戻す」</small></p>', '<p class="rh">Suggestions for this song<small>Each tap adds one step. Compare with A/B and use "↶ Undo" if you don\'t like it</small></p>');
+    box0.innerHTML = tr('<p class="rh">この曲へのおすすめ<small>押すだけ。気に入らなければ「↶ 元に戻す」</small></p>', '<p class="rh">Suggestions for this song<small>Just tap. Use "↶ Undo" if you don\'t like it</small></p>');
+    const list = document.createElement('div'); list.className = 'reclist';
     for (const r of recs) {
       const applied = r.fix ? (spiceLv[r.fix] || 0) > 0 : (spiceLv[r.axis] || 0) * r.dir > 0;
-      const row = document.createElement('div'); row.className = 'recrow';
-      const b = Object.assign(document.createElement('button'), { className: applied ? 'on' : '' });
-      b.textContent = applied ? tr(`✓ 「${recLabel(r)}」をかけ中（もう一度で強く）`, `✓ "${recLabel(r)}" on (tap again for more)`) : tr(`「${recLabel(r)}」を試す`, `Try "${recLabel(r)}"`);
+      const b = Object.assign(document.createElement('button'), { className: applied ? 'on' : '', textContent: (applied ? '✓ ' : '') + recLabel(r).replace('耳に痛い・刺さる', '耳に痛い音を抑える'), title: r.why });
       b.onclick = () => (r.fix ? tapFix(r.fix) : tapAxis(r.axis, r.dir));
-      const t = document.createElement('span'); t.textContent = r.why;
-      row.append(b, t); box0.append(row);
+      list.append(b);
     }
+    box0.append(list);
   }
+  const used = Object.values(spiceLv).filter(Boolean).length;
+  $('spiceT').textContent = tr('もっと好みに寄せる', 'More to your taste');
+  $('spiceNow').textContent = used ? tr(`${used} 個 調整中`, `${used} active`) : tr('明るさ・低音・広がりなど', 'Brightness, lows, width…');
+  $('spiceNow').classList.toggle('on', !!used);
   const isRec = (axis, dir) => recs.some((r) => r.axis === axis && r.dir === dir);
   const box = $('spices'); box.innerHTML = tr('<h4>好みの方向 — ◀ ▶ でどちらかへ（最大3段）</h4>', '<h4>Your taste — push ◀ or ▶ (up to 3 steps)</h4>');
   for (const ax of AXES) {
@@ -642,7 +691,7 @@ $('presetLoad').onclick = () => { const n = $('presetSel').value, p = store.get(
 $('presetDel').onclick = () => { const ps = store.get('am5.presets', {}); delete ps[$('presetSel').value]; store.set('am5.presets', ps); refreshPresets(); };
 $('forget').onclick = () => { if (confirm(tr('学習した好みをリセットしますか？', 'Reset the learned preferences?'))) { store.set('am5.prefs', {}); status(tr('好みの学習をリセットしました', 'Learned preferences reset')); } };
 $('allOff').onclick = () => { snapshot(); setOff(MOD_IDS, true); spiceMsg(tr('すべてバイパスしました。使うモジュールだけスイッチでONにしてください', 'Everything bypassed. Switch on only the modules you want')); };
-$('allOn').onclick = () => { snapshot(); setOff(MOD_IDS.filter((id) => id !== 'drift'), false); // the late low-end control stays as it is
+$('allOn').onclick = () => { snapshot(); setOff(MOD_IDS.filter((id) => id !== 'drift' && id !== 'kick'), false); // the late low-end control stays as it is
   spiceMsg(tr('すべてのモジュールをONにしました', 'All modules on')); };
 $('resetAll').onclick = () => {
   snapshot(); cur = structuredClone(start); spiceLv = {}; spiceStack = {}; genre = null;

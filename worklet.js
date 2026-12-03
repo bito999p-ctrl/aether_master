@@ -62,7 +62,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     if (++this.tick % 12 === 0) { // ~35 ms
       const m = this.chain.meters();
       this.port.postMessage({ type: 'meter', pos: this.pos / sampleRate, momentary: this.meter.momentary,
-        shortTerm: this.meter.shortTerm, peakDb: this.meter.takePeakDb(), dyn: m.dyn, glue: m.glue, limiter: m.limiter });
+        shortTerm: this.meter.shortTerm, peakDb: this.meter.takePeakDb(), dyn: m.dyn, glue: m.glue, kick: m.kick, limiter: m.limiter });
     }
     return true;
   }

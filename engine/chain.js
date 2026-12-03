@@ -3,7 +3,7 @@
 // input trim -> HPF -> tone EQ -> dynamic bells -> cymbal-attack softener -> low punch
 // -> M/S presence -> glue comp -> colour -> space -> stereo -> true-peak limiter.
 import { Biquad, design, dbToLin } from './filters.js';
-import { DynBand, Punch, Glue, HfSoft } from './dynamics.js';
+import { DynBand, Punch, Glue, HfSoft, KickTame, kickLine } from './dynamics.js';
 import { Color, Space, Stereo } from './color.js';
 import { Limiter, PeakSource } from './limiter.js';
 
@@ -38,6 +38,7 @@ export const DEFAULTS = {
   //   optional transient detector: fast (max dB), sens, fratio, frel, cap}
   dyn: [],
   punchDb: 0, tightDb: 0, lowGainDb: 0, punchMakeupDb: 0,
+  kickMix: 0, kickRef: null, // kick control: amount (%), 0 = off; kickRef = the song's typical hit (Session.calibrate)
   hfSoftDb: 0, // cymbal-attack softener above 5 kHz (max dB per hit); 0 = off
   presenceDb: 0,
   // glueDepth (dB on the loud 15%): when set, Session.calibrate solves glueThr for it; null = manual glueThr
@@ -65,6 +66,7 @@ function effective(p) {
   if (o.tone) Object.assign(e, { sections: [], notches: [], hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });
   if (o.eq) Object.assign(e, { eq1Db: 0, eq2Db: 0, eq3Db: 0, eq4Db: 0 });
   if (o.dyn) Object.assign(e, { dyn: [], hfSoftDb: 0 });
+  if (o.kick) e.kickMix = 0;
   if (o.punch) Object.assign(e, { punchDb: 0, tightDb: 0, lowGainDb: 0, punchMakeupDb: 0 });
   if (o.glue) e.glueRatio = 1;
   if (o.color) Object.assign(e, { colorDrive: 0, spaceMix: 0 });
@@ -113,6 +115,7 @@ export class MasterChain {
     this.sec = Array.from({ length: MAX_SECTIONS }, () => new SectionBand(fs));
     this.pos = 0; // input sample position on the song timeline (section automation)
     this.punch = new Punch(fs);
+    this.kick = new KickTame(fs);
     this.hfsoft = new HfSoft(fs);
     this.stereo = new Stereo(fs);
     this.glue = new Glue(fs);
@@ -159,6 +162,8 @@ export class MasterChain {
     }
     for (let i = 0; i < MAX_SECTIONS; i++) this.sec[i].set((p.sections || [])[i]);
     this.hfsoft.set({ amountDb: p.hfSoftDb || 0 });
+    // the line is measured on the raw source: it follows the input trim and the static EQ
+    this.kick.set({ thr: p.kickMix > 0 && p.kickRef != null ? kickLine(p.kickRef, p.kickMix) + p.inputDb + this.staticGainAt(60) : null });
     this.punch.set({ attackDb: p.punchDb, sustainDb: p.tightDb, lowGainDb: p.lowGainDb, makeupDb: p.punchMakeupDb });
     this.stereo.set({ monoHz: p.monoHz, width: p.width, presenceDb: p.presenceDb });
     this.glue.set({ thr: p.glueThr, ratio: p.glueRatio, attack: p.glueAttack, releasePeak: p.glueRelPeak, releaseRms: p.glueRelRms });
@@ -180,6 +185,7 @@ export class MasterChain {
     this.pos += n;
     for (const d of this.dyn) d.process(L, R, n);
     this.hfsoft.process(L, R, n);
+    this.kick.process(L, R, n);
     this.punch.process(L, R, n);
     this.glue.process(L, R, n);
     this.color.process(L, R, n);
@@ -194,6 +200,7 @@ export class MasterChain {
     return {
       dyn: this.dyn.map((d) => d.gr),
       glue: this.glue.gr,
+      kick: this.kick.takePeak(),
       limiter: this.limiter.gr,
     };
   }
@@ -201,7 +208,7 @@ export class MasterChain {
     [...this.hpf, ...Object.values(this.eq)].forEach((b) => b.reset());
     this.dyn.forEach((d) => d.reset());
     this.sec.forEach((b) => b.reset());
-    [this.punch, this.hfsoft, this.stereo, this.glue, this.color, this.space, this.limiter].forEach((m) => m.reset());
+    [this.kick, this.punch, this.hfsoft, this.stereo, this.glue, this.color, this.space, this.limiter].forEach((m) => m.reset());
   }
 }
 

@@ -111,6 +111,70 @@ export class Punch {
 }
 
 // ---------------------------------------------------------------------------
+// Kick control (2026-12-03, user: 「キックなんかたまに強すぎる時があって、それを抑えたい」「常時調整できるように」): hits of the
+// low band (below splitHz, low + rest = input) that stand above a line are taken down, body and all. The line sits on
+// the song's own typical hit (kickHits on the source), so a low amount touches only the hits that stick out and 100 %
+// presses every kick. Opens on a jump of the fast envelope and closes by itself: a held bass note is left alone.
+export const KICK_SPLIT = 150, KICK_RANGE_DB = 6;
+const KICK_SLOPE = 0.9, KICK_HOLD = 0.16;
+export const kickLine = (ref, mix) => ref + 3 - 7 * mix / 100;
+class HitDetector {
+  constructor(fs) { this.lp = new Biquad(1); this.lp.set('lowpass', fs, KICK_SPLIT, 0.7071); this.c = [coef(0.6, fs), coef(45, fs), coef(90, fs), coef(60, fs)]; this.fs = fs; this.reset(); }
+  reset() { this.lp.reset(); this.f = this.s = 0; this.hold = 0; this.up = false; this.gap = 0; }
+  tick(m) { // -> level (dB) of the fast envelope; this.hold > 0 while a hit is open
+    const y = this.lp.tick(m, 0), d = y * y, c = this.c;
+    this.f += (d > this.f ? c[0] : c[1]) * (d - this.f);
+    this.s += (this.f > this.s ? c[2] : c[3]) * (this.f - this.s);
+    const jump = this.f > this.s * 1.995 && this.f > 1e-7;
+    this.hit = jump && !this.up && this.gap <= 0; this.up = jump; // a new hit starts (at most one per 100 ms)
+    if (this.hit) this.gap = 0.1 * this.fs; else if (this.gap > 0) this.gap--;
+    if (jump) this.hold = KICK_HOLD * this.fs; // a 3 dB jump
+    else if (this.hold > 0) this.hold--;
+  }
+}
+export class KickTame {
+  constructor(fs) {
+    this.fs = fs; this.lp = new Biquad(2); this.lp.set('lowpass', fs, KICK_SPLIT, 0.7071); this.det = new HitDetector(fs);
+    this.ca = Math.min(1, coef(0.5, fs) * 8); this.cr = coef(80, fs) * 8; this.gr = this.pk = 0; this.thr = null;
+  }
+  takePeak() { const v = this.pk; this.pk = this.gr; return v; }
+  set({ thr }) { this.thr = thr; if (thr == null) this.gr = this.pk = 0; }
+  process(L, R, n) {
+    if (this.thr == null) return;
+    const { lp, det, thr } = this; let gr = this.gr, g = gr > 0 ? dbToLin(-gr) : 1;
+    for (let i = 0; i < n; i++) {
+      det.tick(0.5 * (L[i] + R[i]));
+      const ll = lp.tick(L[i], 0), lr = lp.tick(R[i], 1);
+      if ((i & 7) === 0) {
+        const o = det.hold > 0 ? 10 * Math.log10(det.f + 1e-20) - thr : 0, t = o > 0 ? Math.min(KICK_RANGE_DB, o * KICK_SLOPE) : 0;
+        gr += (t > gr ? this.ca : this.cr) * (t - gr);
+        g = gr > 0.001 ? dbToLin(-gr) : 1;
+        if (gr > this.pk) this.pk = gr; // metering: the deepest cut since the last reading
+      }
+      L[i] += (g - 1) * ll; R[i] += (g - 1) * lr;
+    }
+    this.gr = gr;
+  }
+  reset() { this.gr = 0; this.lp.reset(); this.det.reset(); }
+}
+// Peak of every hit on the source -> typical hit (median of those within 12 dB of the strong ones) and the list.
+export function kickHits(M, fs) {
+  const det = new HitDetector(fs), H = []; let h = null;
+  for (let i = 0; i < M.length; i++) {
+    det.tick(M[i]);
+    if (det.hit) { if (h) H.push(h); h = { t: i / fs, p: 0 }; }
+    if (h) { if (det.hold > 0) { if (det.f > h.p) h.p = det.f; } else { H.push(h); h = null; } }
+  }
+  if (h) H.push(h);
+  let v = H.map(({ t, p }) => ({ t: +t.toFixed(2), db: 10 * Math.log10(p + 1e-20) }));
+  if (v.length < 8) return null;
+  const q = (a, p) => a.map((x) => x.db).sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
+  const top = q(v, 0.9); v = v.filter((x) => x.db > top - 12);
+  const ref = q(v, 0.5);
+  return { ref: +ref.toFixed(2), hits: v.map(({ t, db }) => [t, +(db - ref).toFixed(1)]) };
+}
+
+// ---------------------------------------------------------------------------
 // Cymbal-attack softener (2026-12-01, 愚者愚者ハッピーエンド 0:54 「金物の音が尖ってる」): complementary split
 // (low = LP2(x) at splitHz, high = x - low, sum exact), and only the first few ms of each jump in the high band
 // come down. Fast env 0.3 / 8 ms over a slow follower of it (15 / 120 ms); each hit that jumps more than `sens` dB
