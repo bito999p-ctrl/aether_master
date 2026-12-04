@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Sonografica. All rights reserved.
-// Gloss (艶出し): smooths the grainy, chirpy top of codec / AI-generated audio (2026-12-05).
+// Polish (磨き上げ; internal name gloss, param glossMix): smooths the grainy, chirpy top of codec / AI-generated audio (2026-12-05).
 // Own design built from three plain rules in an STFT (N 1024 / H 256, Mid and Side), all applied as per-bin gains:
 //  1. valley fill: bins sunk more than 6 dB under the upper envelope across frequency are lifted toward it (max 6 dB),
 //     above ~1.5-3 kHz and only where the envelope is above an absolute floor

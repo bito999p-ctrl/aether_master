@@ -61,7 +61,7 @@
 <p>リアルタイム再生と書き出しは同じ <code>MasterChain</code> を使うので、試聴した音と書き出した音は一致します（書き出しでは最終の音量・ピーク補正のみ追加）。</p>
 
 <h2 id="t3"><span class="n">03</span>信号処理チェーン</h2>
-<pre>（下処理・元音源に 1 回）艶出し → シャリシャリ取り → 後半の低音補正
+<pre>（下処理・元音源に 1 回）磨き上げ → シャリシャリ取り → 後半の低音補正
  入力トリム（-14 LUFS 基準にそろえる）
  → HPF（4 次 Butterworth）
  → トーン EQ（低域シェルフ 40–250 Hz / 低域ベル / こもり / 高域シェルフ / エア 16 kHz）
@@ -76,7 +76,7 @@
 <p>各モジュールはスイッチで素通しにできます（素通し時は中立値で処理）。</p>
 
 <h2 id="t4"><span class="n">04</span>各モジュールの仕様</h2>
-<h3>艶出し（下処理）</h3>
+<h3>磨き上げ（下処理）</h3>
 <p>STFT（1024 点・ホップ 256、Mid と Side）で、周波数ごとのゲインだけを動かします。①周波数方向の上側の包絡線より 6 dB 以上沈んだビンを包絡線へ向けて持ち上げる（最大 6 dB、約 1.5–3 kHz 以上）、②4–16 kHz 帯の速い追従と遅い追従の差でアタックの瞬間を約 1 dB 抑え、余韻と大きい区間を少し持ち上げる、③周りのビンより飛び出たビン・自分の直前より急に大きくなったビンを少し下げ、沈んだビンを少し上げる（因果的）。固定の高域持ち上げは行わず、明るさはトーンの自動設定に任せます。</p>
 <h3>トーン EQ（RBJ バイクアッド）</h3>
 <div class="tw"><table>
@@ -231,7 +231,7 @@
    └─ AudioWorklet             realtime playback: the same MasterChain + LiveMeter</pre>
 
 <h2><span class="n">03</span>Signal chain</h2>
-<pre>(once, on the source) gloss → tone-line cleaner → late low-end control
+<pre>(once, on the source) polish → tone-line cleaner → late low-end control
  input trim (to -14 LUFS) → HPF (4th-order Butterworth) → tone EQ → manual EQ ×4
  → dynamic EQ (up to 10 bands, loud moments only) → punch (&lt;150 Hz transients)
  → glue compressor → colour (saturation) → space (FDN) → stereo (mono lows, width, M/S presence)
@@ -239,7 +239,7 @@
 
 <h2><span class="n">04</span>Modules</h2>
 <ul>
-  <li><b>Gloss</b> (source pre-pass): STFT 1024 / hop 256 on Mid and Side, per-bin gains only: (1) bins sunk over 6 dB under the upper envelope across frequency are lifted toward it (max 6 dB, above ~1.5–3 kHz); (2) fast vs slow followers of the 4–16 kHz band pull each hit down about 1 dB and lift the tail and louder passages a little; (3) a bin standing above its neighbours or jumping above its own recent level is taken down a little, a sunk one lifted (causal). No static high lift: brightness is left to the tone auto pass.</li>
+  <li><b>Polish</b> (source pre-pass): STFT 1024 / hop 256 on Mid and Side, per-bin gains only: (1) bins sunk over 6 dB under the upper envelope across frequency are lifted toward it (max 6 dB, above ~1.5–3 kHz); (2) fast vs slow followers of the 4–16 kHz band pull each hit down about 1 dB and lift the tail and louder passages a little; (3) a bin standing above its neighbours or jumping above its own recent level is taken down a little, a sunk one lifted (causal). No static high lift: brightness is left to the tone auto pass.</li>
   <li><b>Tone EQ</b> (RBJ biquads):
     <ul>
       <li>low shelf, 40–250 Hz (auto 48 / 90 / 100 / 200 Hz), ±6 dB;</li>
