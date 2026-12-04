@@ -22,6 +22,9 @@ export const GROUPS = [
     [`eq${k}Db`, tr(`バンド${k} 増減`, `Band ${k} gain`), -12, 12, 0.1, 'dB'],
     [`eq${k}Q`, tr(`バンド${k} 幅 Q（大=狭い）`, `Band ${k} Q (higher = narrower)`), 0.3, 10, 0.1, ''],
   ])],
+  [tr('艶出し（高域のざらつきをならす）', 'Gloss (smooths a grainy top)'), [
+    ['glossMix', tr('かける量', 'Amount'), 0, 150, 5, '%'],
+  ]],
   [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)'), [
     ['lineDb', tr('線の高さ（低い＝深く）', 'Line height (low = deep)'), -6, 6, 0.5, 'dB'],
     ['lineMix', tr('削る量', 'Amount'), 0, 100, 5, '%'],

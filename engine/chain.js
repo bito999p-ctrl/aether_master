@@ -32,6 +32,8 @@ export const DEFAULTS = {
   notches: [], notchDb: 8,
   // smooth ceiling line at 8-16 kHz, run on the source before the chain (lineceil.js): height offset (dB), amount (%)
   lineDb: 0, lineMix: 100,
+  // gloss (gloss.js): valley fill + high-band hit dynamics + per-bin evening, run on the source first: amount (%), 0 = off
+  glossMix: 100,
   // late low-end growth, cut on the source before the chain (lowdrift.js): amount (%), 0 = off
   driftMix: 0,
   // dynamic bells: {id, label, hz, q, depth (dB on loud 15%), ratio, att, rel, thr (calibrated), on,

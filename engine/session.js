@@ -8,6 +8,7 @@ import { Biquad } from './filters.js';
 import { toneScan } from './tonelines.js';
 import { hfHitShare, kickHits } from './dynamics.js';
 import { lineCeiling } from './lineceil.js';
+import { gloss } from './gloss.js';
 import { lowDrift, fixDrift, bandMap, DRIFT_SEVERE } from './lowdrift.js';
 import { tr } from './i18n.js';
 import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
@@ -38,17 +39,24 @@ export class Session {
   // The source with everything above the smooth 8-16 kHz line taken down to it, for these params (lineceil.js).
   // Every render starts here; the two last settings are kept, so module on/off and undo are instant.
   ensureLine(p, onProgress) {
+    // gloss (gloss.js) first, on the untouched source; the line and the late-lows fix then work on its output
+    const ga = p.off && p.off.gloss ? 0 : Math.max(0, Math.min(1.5, (p.glossMix ?? 0) / 100)), gk = ga > 0 ? `g${ga}` : '';
+    let base = { L: this.srcL, R: this.srcR };
+    if (gk) {
+      if (!this.glossOut || this.glossOut.key !== gk) this.glossOut = { key: gk, ...gloss(this.srcL, this.srcR, this.fs, ga, onProgress) };
+      base = this.glossOut;
+    }
     const amount = p.off && p.off.line ? 0 : Math.max(0, Math.min(1, (p.lineMix ?? 100) / 100)), lineDb = p.lineDb ?? 0;
-    const key = amount > 0 ? `${lineDb}|${amount}` : 'none';
+    const key = amount > 0 ? `${gk}|${lineDb}|${amount}` : gk || 'none';
     // late low-end growth on top of the line (lowdrift.js); 0 = the source is untouched
     const dm = p.off && p.off.drift ? 0 : (p.driftMix ?? 0) / 100;
     const moves = dm > 0 ? (this.diag && this.diag.lowDrift ? this.diag.lowDrift : lowDrift(this.srcL, this.srcR, this.fs)).moves : [];
     const full = moves.length ? `${key}|d${dm}` : key;
     if (full === this.lineKey) return;
     const cache = this.lineCache ||= new Map();
-    let o = key === 'none' ? { L: this.srcL, R: this.srcR } : cache.get(key);
-    if (!o) o = lineCeiling(this.srcL, this.srcR, this.fs, { lineDb, amount }, onProgress);
-    if (key !== 'none') { cache.delete(key); cache.set(key, o); if (cache.size > 2) cache.delete(cache.keys().next().value); }
+    let o = amount > 0 ? cache.get(key) : base;
+    if (!o) o = lineCeiling(base.L, base.R, this.fs, { lineDb, amount }, onProgress);
+    if (amount > 0) { cache.delete(key); cache.set(key, o); if (cache.size > 2) cache.delete(cache.keys().next().value); }
     if (full !== key) {
       const dc = this.driftCache ||= new Map();
       let d = dc.get(full);
