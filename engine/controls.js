@@ -39,7 +39,6 @@ export const GROUPS = [
     ['punchDb', tr('アタック (低域)', 'Attack (lows)'), -6, 10, 0.1, 'dB'],
     ['tightDb', tr('余韻の締め', 'Tail tightening'), -4, 0, 0.1, 'dB'],
     ['lowGainDb', tr('低域レベル', 'Low level'), -2, 3, 0.1, 'dB'],
-    ['hfSoftDb', tr('金物の立ち上がり丸め (5k以上)', 'Cymbal attack softening (above 5k)'), 0, 8, 0.1, 'dB'],
   ]],
   [tr('グルー', 'Glue'), [
     ['glueDepth', tr('かかり量（大きい所）', 'Amount (loud parts)'), 0, 6, 0.1, 'dB'],
@@ -67,5 +66,11 @@ export const GROUPS = [
   ]],
 ];
 
-export const RANGE = Object.fromEntries(GROUPS.flatMap(([, rows]) => rows.map(([k, l, min, max, step, unit]) => [k, { label: l, min, max, step, unit }])));
+// Sliders in the dynamic EQ card, after the per-song bells. The cymbal-attack softener is switched with the
+// dynamic EQ in the engine (chain.js effective()), so it sits in that card, not in Punch.
+export const DYN_ROWS = [
+  ['hfSoftDb', tr('金物の立ち上がり丸め (5k以上)', 'Cymbal attack softening (above 5k)'), 0, 8, 0.1, 'dB'],
+];
+
+export const RANGE = Object.fromEntries([['', DYN_ROWS], ...GROUPS].flatMap(([, rows]) => rows.map(([k, l, min, max, step, unit]) => [k, { label: l, min, max, step, unit }])));
 export const DYN_RANGE = { min: 0, max: 6 };

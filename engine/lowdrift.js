@@ -145,9 +145,9 @@ function fftR2(re, im) {
   }
 }
 // Display only: 1/3-octave power (dB) per 2 s, 25 Hz .. 12.5 kHz -> { fc, db: rows by band }
-export function bandMap(L, R, fs, step = 2) {
+export function bandMap(L, R, fs, step = 2, bands = 28) {
   const N = 16384, win = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
-  const fc = Array.from({ length: 28 }, (_, i) => 25 * 2 ** (i / 3)), T = Math.floor(L.length / fs / step), db = fc.map(() => new Float32Array(T));
+  const fc = Array.from({ length: bands }, (_, i) => 25 * 2 ** (i / 3)), T = Math.floor(L.length / fs / step), db = fc.map(() => new Float32Array(T));
   const edge = fc.map((f) => [Math.ceil(f * 2 ** (-1 / 6) * N / fs), Math.max(Math.ceil(f * 2 ** (-1 / 6) * N / fs), Math.ceil(f * 2 ** (1 / 6) * N / fs) - 1)]);
   const re = new Float64Array(N), im = new Float64Array(N), e = new Float64Array(fc.length), hops = Math.max(1, Math.floor(step * fs / N));
   for (let t = 0; t < T; t++) {

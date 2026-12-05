@@ -346,6 +346,73 @@ export class Session {
     return { L, R };
   }
 
+  // How much each module really changes the sound with these params, on the excerpt spans (the whole song
+  // when it is short). Measured, not read from the settings: a 3 dB band that never triggers, or a late-lows
+  // fix with nothing to take down, comes out as nothing. Per 1/3-octave band (40 Hz-16 kHz: below that a low cut's large but barely audible change would dominate) and 0.5 s
+  // frame, on mid and side, the level with the module against without it: { mean, p99 } of |change| in dB
+  // (capped at 12 dB a cell) over the cells that are audible (within 40 dB of the frame's loudest band).
+  // p99 = where it acts: a +3 dB bell at 1 kHz on noise reads 3 dB. Magnitudes only, so the
+  // phase turn of a filter does not count as a change. Pre-processing (gloss, line, drift): its cached input
+  // vs output. Chain modules: the excerpts rendered once more with that module switched off (pre-limiter,
+  // same drive, so only that module differs). loud: loudness the limiter takes (LU). Off modules: null.
+  moduleEffects(params) {
+    this.ensureLine(params);
+    const fs = this.fs, off = params.off || {};
+    const spans = this.excerptSpans() || [{ s0: 0, s: 0, e: this.L.length }];
+    const len = spans.reduce((a, v) => a + v.e - v.s, 0);
+    const cutOut = (x) => {
+      const L = new Float32Array(len), R = new Float32Array(len);
+      let o = 0;
+      for (const { s, e } of spans) { L.set(x.L.subarray(s, e), o); R.set(x.R.subarray(s, e), o); o += e - s; }
+      return { L, R };
+    };
+    const render = (p, stage) => {
+      const L = new Float32Array(len), R = new Float32Array(len);
+      let o = 0;
+      for (const { s0, s, e } of spans) {
+        const r = renderOffline(this.L.subarray(s0, e), this.R.subarray(s0, e), fs, p, { stage, start: s0 });
+        L.set(r.L.subarray(s - s0), o); R.set(r.R.subarray(s - s0), o); o += e - s;
+      }
+      return { L, R };
+    };
+    const maps = (x) => {
+      const nR = Float32Array.from(x.R, (v) => -v);
+      return [bandMap(x.L, x.R, fs, 0.5, 29), bandMap(x.L, nR, fs, 0.5, 29)]; // mid, side; 25 Hz-16 kHz
+    };
+    const diff = (a, refMaps) => {
+      const am = maps(a), d = [];
+      refMaps.forEach((r, m) => {
+        const T = r.db[0].length;
+        for (let t = 0; t < T; t++) {
+          let top = -Infinity;
+          for (let b = 0; b < r.fc.length; b++) top = Math.max(top, refMaps[0].db[b][t]);
+          for (let b = 2; b < r.fc.length; b++) if (r.db[b][t] > top - 40) d.push(Math.min(12, Math.abs(am[m].db[b][t] - r.db[b][t])));
+        }
+      });
+      if (!d.length) return { mean: 0, p99: 0 };
+      d.sort((x, y) => x - y);
+      return { mean: +(d.reduce((x, y) => x + y, 0) / d.length).toFixed(2), p99: +d[Math.floor(d.length * 0.99)].toFixed(2) };
+    };
+    const fx = {};
+    // pre-processing chain src -> gloss -> line -> drift, from the caches ensureLine has just filled
+    const src = { L: this.srcL, R: this.srcR }, ga = off.gloss ? 0 : Math.max(0, Math.min(1.5, (params.glossMix ?? 0) / 100));
+    const g = ga > 0 && this.glossOut?.key === `g${ga}` ? this.glossOut : src;
+    const gx = cutOut(g);
+    fx.gloss = g === src ? null : diff(gx, maps(cutOut(src)));
+    const la = off.line ? 0 : Math.max(0, Math.min(1, (params.lineMix ?? 100) / 100));
+    const ln = la > 0 ? this.lineCache?.get(`${ga > 0 ? `g${ga}` : ''}|${params.lineDb ?? 0}|${la}`) : null;
+    const lx = ln ? cutOut(ln) : gx;
+    fx.line = ln ? diff(lx, maps(gx)) : null;
+    fx.drift = off.drift || !((params.driftMix ?? 0) > 0) ? null : this.L === (ln || g).L ? { mean: 0, p99: 0 } : diff(cutOut(this), maps(lx));
+    // chain modules
+    const base = render(params, 'pre');
+    for (const id of ['tone', 'eq', 'dyn', 'kick', 'punch', 'glue', 'color', 'stereo'])
+      fx[id] = off[id] ? null : diff(base, maps(render({ ...params, off: { ...off, [id]: true } }, 'pre')));
+    const fin = render(params, 'full');
+    fx.loud = +Math.max(0, integrated(base.L, base.R, fs) + (params.driveDb ?? 0) - integrated(fin.L, fin.R, fs)).toFixed(1);
+    return fx;
+  }
+
   // Final render with a true-peak safety pass (like chain_j.limit()).
   render(params, onProgress, outFs = this.fs) {
     this.ensureLine(params);

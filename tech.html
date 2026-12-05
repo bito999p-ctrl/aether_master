@@ -80,7 +80,8 @@
  → 空間（FDN リバーブ、数 % のみ）
  → ステレオ（低域モノラル化・幅・M/S プレゼンス）
  → True Peak リミッター（ラウドネス固定でドライブを自動決定）</pre>
-<p>各モジュールはスイッチで素通しにできます（素通し時は中立値で処理）。トーンを OFF にすると区間ごとの低域カットも、ダイナミック EQ を OFF にすると金物の立ち上がり丸めも素通しになります。下処理の 3 つは元音源に対して 1 回だけ計算し、結果をキャッシュします（直近 2 つの設定を保持するので、ON／OFF の切り替えと元に戻すはすぐに反映されます）。</p>
+<p>各モジュールはスイッチで素通しにできます（素通し時は中立値で処理）。トーンを OFF にすると区間ごとの低域カットも、ダイナミック EQ のスイッチは、同じカードにある金物の立ち上がり丸めも一緒に ON／OFF します。下処理の 3 つは元音源に対して 1 回だけ計算し、結果をキャッシュします（直近 2 つの設定を保持するので、ON／OFF の切り替えと元に戻すはすぐに反映されます）。</p>
+<p>効き量（2026-12-05.3）：各モジュールのカードには、いま何をしているかの一行と効き量（0〜100 %）が出ます。最初は設定値からの目安です。「効き量を実測」を押すと、曲の 8 か所（各 4 秒）について、そのモジュールだけを素通しにした音と比べます（下処理の 3 つは、その入力と出力を比べます）。40 Hz〜16 kHz の 1/3 オクターブ帯 × 0.5 秒ごとに、ミッドとサイドのレベル差を測ります。対象は、その時点でいちばん大きい帯域から 40 dB 以内のマスだけです。1 マスの差は 12 dB までで打ち切り、上位 1 %（99 パーセンタイル）を「実測 最大」とします。3 dB で 100 % です。レベルだけを比べるので、フィルターの位相の回転は変化に数えません。ラウドネスの効き量は、リミッターが削るラウドネス（6 LU で 100 %）です。設定を変えると、また目安に戻ります。</p>
 
 <h2 id="t4"><span class="n">04</span>各モジュールの仕様</h2>
 <h3>磨き上げ（下処理）</h3>
@@ -300,7 +301,8 @@
  → cymbal attack softening (&gt;5 kHz) → kick control (&lt;150 Hz, off by default)
  → punch (&lt;150 Hz transients) → glue compressor → colour (saturation) → space (FDN)
  → stereo (mono lows, width, M/S presence) → true-peak limiter (drive solved by the loudness lock)</pre>
-<p>Every module can be bypassed. Tone off also bypasses the section cuts; dynamic EQ off also bypasses the cymbal attack softening. The three pre-passes run on the source and are cached (the last two settings are kept, so on/off and undo are instant).</p>
+<p>Every module can be bypassed. Tone off also bypasses the section cuts; the dynamic EQ switch also switches the cymbal attack softening, which sits in the same card. The three pre-passes run on the source and are cached (the last two settings are kept, so on/off and undo are instant).</p>
+<p>Effect amount (2026-12-05.3): each module card shows a one-line summary and an effect amount (0–100 %). It starts as an estimate from the settings. "Measure effects" compares the sound with that module bypassed, on 8 excerpts of 4 s each; the three pre-passes compare their input and output instead. The level difference is measured per 1/3-octave band from 40 Hz to 16 kHz, in 0.5 s frames, on mid and side. Only cells within 40 dB of the frame's loudest band count, and each cell is capped at 12 dB. The 99th percentile is shown as "measured: up to", and 3 dB = 100 %. Only levels are compared, so a filter's phase turn does not count as a change. For loudness the amount is the loudness the limiter takes (6 LU = 100 %). Changing a setting turns the figure back into an estimate.</p>
 
 <h2><span class="n">04</span>Modules</h2>
 <ul>

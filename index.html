@@ -259,6 +259,12 @@
   .rackhelp { color: var(--dim); font-size: 11px; margin: 0; flex: 1; min-width: 220px; }
   .rackbtns { display: flex; gap: 6px; }
   .rackbtns button { font-size: 11px; padding: 4px 10px; }
+  .msum { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11px; color: var(--muted); min-width: 0; }
+  .msum .sbar { flex: none; width: 46px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .msum .sbar i { display: block; height: 100%; background: var(--mc, var(--accent)); }
+  .msum .sv { flex: none; font-family: var(--mono); color: var(--text, inherit); }
+  .msum .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .mod.bypassed .msum { opacity: .5; }
   /* module power: a sliding ON / OFF toggle */
   .mod .pwr { position: relative; width: 50px; height: 24px; padding: 0; border-radius: 12px; flex: none; cursor: pointer; background: var(--mc); border: 0; box-shadow: 0 0 10px color-mix(in srgb, var(--mc) 45%, transparent), inset 0 1px 2px rgba(0,0,0,.35); transition: background .18s, box-shadow .18s; }
   .mod .pwr::before { content: ""; position: absolute; top: 3px; left: 29px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: left .18s cubic-bezier(.3,.7,.2,1); }
@@ -531,7 +537,7 @@
     </details>
     <div class="rackbar">
       <p class="rackhelp">動かすとすぐ音が変わります。<span class="tk"></span> はオートの位置。<b>↺</b> かラベルのダブルクリックでオートに戻ります。各モジュールの <b>ON／OFF</b> スイッチで素通しにできます。<span class="au">水色の名前</span>は自動設定がこの曲用に動かしたところ（カーソルを乗せると理由）</p>
-      <span class="rackbtns"><button id="allOff" title="全モジュールを素通しにして、ゼロから自分で組む（音量合わせのリミッターだけ残ります）">すべてバイパス</button><button id="allOn">すべてON</button></span>
+      <span class="rackbtns"><button id="allOff" title="全モジュールを素通しにして、ゼロから自分で組む（音量合わせのリミッターだけ残ります）">すべてバイパス</button><button id="allOn">すべてON</button><button id="measureFx" title="いまの設定で、各モジュールが実際にどれだけ音を変えているかを測ります（10〜20 秒）">効き量を実測</button></span>
     </div>
     <div id="groups"></div>
   </section>

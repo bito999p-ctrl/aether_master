@@ -1,6 +1,7 @@
 // UI: decode -> worker (analyze / auto / loudness lock / export) + worklet (live preview).
 import { learnPrefs } from './engine/prescribe.js';
-import { GROUPS } from './engine/controls.js';
+import { GROUPS, DYN_ROWS } from './engine/controls.js';
+import { moduleSummaries } from './engine/recommend.js';
 import { MasterChain, DEFAULTS } from './engine/chain.js';
 import { Spectrum } from './spectrum.js';
 import { EqGraph, BAND_COL } from './eqgraph.js';
@@ -14,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 $('engineVer').textContent = tr(`エンジン ${ENGINE_VERSION}`, `Engine ${ENGINE_VERSION}`);
 translateStatic();
 
-const SLIDER_KEYS = GROUPS.flatMap(([, rows]) => rows.map((r) => r[0]));
+const SLIDER_KEYS = [['', DYN_ROWS], ...GROUPS].flatMap(([, rows]) => rows.map((r) => r[0]));
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -77,6 +78,10 @@ function onWorker(m) {
     busy(null);
     status(`${fileName} — ${tr('準備完了', 'ready')}`);
     askDrift();
+  } else if (m.type === 'effects') {
+    fxBusy = false; busy(null); $('measureFx').disabled = false;
+    if (m.key === fxKeyOf()) { lastFx = m.fx; fxKey = m.key; status(`${fileName} — ${tr('効き量を実測しました', 'effects measured')}`); }
+    showSums();
   } else if (m.type === 'drift') {
     if (m.key === driftKey) { driftRep = m.rep; showDrift(); }
   } else if (m.type === 'solved') {
@@ -125,6 +130,7 @@ function pushParams() {
   node.port.postMessage({ type: 'params', params: cur });
   eqChain.setParams(cur);
   spec.setEq((f) => eqChain.staticGainAt(f));
+  showSums();
 }
 
 // ------------------------------------------------------------------ transport / A-B
@@ -201,7 +207,7 @@ function progress(f) { $('prog').style.width = f == null ? '0' : `${Math.round(f
 // ------------------------------------------------------------------ detail rack
 // Each module is a card with its own colour, a live meter where there is one, and a reset.
 const MODS = {
-  dyn: { id: 'dyn', color: '#ff6b9a', sub: tr('大きい瞬間だけ効くEQ。赤いバーが今効いている量', 'EQ that acts only at loud moments. The red bar shows how much it is working now') },
+  dyn: { id: 'dyn', color: '#ff6b9a', sub: tr('大きい瞬間だけ効くEQと、金物の立ち上がり丸め。赤いバーが今効いている量', 'EQ that acts only at loud moments, plus the cymbal attack softener. The red bar shows how much it is working now') },
   [tr('トーン', 'Tone')]: { id: 'tone', color: '#62d98b', sub: tr('曲全体の音色（常にかかるEQ）', 'Overall tone (always-on EQ)') },
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)')]: { id: 'eq', title: tr('手動EQ', 'Manual EQ'), color: '#c58bff', sub: tr('特定の帯域をピンポイントで削る・足す', 'Cut or boost a specific band precisely'), wide: true },
   [tr('後半の低音補正', 'Late low-end control')]: { id: 'drift', title: tr('後半の低音補正', 'Late low-end control'), color: '#ffc38a', wide: true, sub: tr('後半で低音だけが大きくなる曲の、増えた低音だけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the lows that grow late in the song. Compare with the switch') },
@@ -212,7 +218,7 @@ const MODS = {
   [tr('グルー', 'Glue')]: { id: 'glue', color: '#58c4ff', sub: tr('全体をまとめるコンプ', 'Compressor that glues the mix together'), meter: 'glue' },
   [tr('カラー／空間', 'Colour / Space')]: { id: 'color', color: '#f6d365', sub: tr('テープの温かさと響き', 'Tape warmth and room') },
   [tr('ステレオ', 'Stereo')]: { id: 'stereo', color: '#7ee0d0', sub: tr('広がりと真ん中の存在感', 'Width and centre presence') },
-  [tr('ラウドネス', 'Loudness')]: { color: '#ffb03b', sub: tr('目標の音量に合わせるリミッター', 'Limiter that reaches the target loudness'), meter: 'limiter' },
+  [tr('ラウドネス', 'Loudness')]: { sum: 'loud', color: '#ffb03b', sub: tr('目標の音量に合わせるリミッター', 'Limiter that reaches the target loudness'), meter: 'limiter' },
 };
 const modMeters = {}; // 'glue' | 'limiter' -> { bar, val }
 const mods = []; // built modules, for power / dirty refresh
@@ -226,7 +232,8 @@ function makeModule(parent, meta, fallbackTitle) {
     + (meta.meter ? '<div class="mm"><span class="k">GR</span><span class="bar"><i></i></span><span class="v">0.0</span></div>' : '')
     + `<button class="mreset" title="${tr('このモジュールをオートに戻す', 'Reset this module to auto')}">↺ ${tr('オート', 'Auto')}</button></header><div class="mbody"></div>`;
   parent.append(el);
-  const mod = { el, body: el.querySelector('.mbody'), rows: [], id: meta.id };
+  el.querySelector('.mt').append(Object.assign(document.createElement('div'), { className: 'msum', innerHTML: '<span class="sbar"><i></i></span><span class="sv"></span><span class="st"></span>' }));
+  const mod = { el, body: el.querySelector('.mbody'), rows: [], id: meta.id, sum: meta.sum || meta.id };
   mods.push(mod);
   if (meta.id) el.querySelector('.pwr').onclick = () => { snapshot(); setOff(meta.id, !cur.off?.[meta.id]); };
   if (meta.meter) modMeters[meta.meter] = { bar: el.querySelector('.mm i'), val: el.querySelector('.mm .v') };
@@ -450,6 +457,8 @@ function buildUI(auto) {
     const k = a.fast ? 'fast' : 'depth'; // the hi-hat band's amount is its jump detector
     fader(md, 'dyn:' + d.id, d.label, 0, 6, 0.1, 'dB', () => d[k], (v) => { d[k] = v; }, a[k], { dyn: d, why: a.on !== false && a[k] > 0 ? whyOf(auto, 'dyn:' + d.id) || tr('この曲用に自動で入れた帯域', 'band added for this song by the auto pass') : '' });
   }
+  for (const [key, label, min, max, step, unit] of DYN_ROWS)
+    fader(md, key, label, min, max, step, unit, () => cur[key], (v) => { cur[key] = v; }, start[key], { why: autoWhy(auto, key) });
   for (const [title, defs] of GROUPS) {
     const meta = MODS[title] || { color: '#858d9e', sub: '' };
     const mod = makeModule(g, meta, title);
@@ -518,6 +527,34 @@ function refreshUI() {
   }
   for (const m of mods) updMod(m);
   if (eqGraph) { eqGraph.sync(); eqGraph.draw(); }
+}
+
+// One line per module card: what it does now and how much it changes the sound (engine/recommend.js).
+// After 効き量を実測 the amount is measured (Session.moduleEffects); until the settings change again.
+// Before that, or after a change, it is a guess from the settings, marked 目安.
+let lastFx = null, fxKey = '', fxBusy = false;
+const fxKeyOf = () => (cur ? JSON.stringify({ ...cur, glueThr: 0, punchMakeupDb: 0, dyn: cur.dyn.map(({ thr, ...d }) => d) }) : '');
+function showSums() {
+  if (!cur) return;
+  const fx = fxKey && fxKey === fxKeyOf() ? lastFx : null, sums = moduleSummaries(cur, { fx });
+  for (const m of mods) {
+    const s = sums[m.sum], box = m.el.querySelector('.msum');
+    if (!box) continue;
+    box.hidden = !s;
+    if (!s) continue;
+    box.querySelector('.sbar i').style.width = `${s.amount}%`;
+    box.querySelector('.sv').textContent = `${s.amount}%${s.measured ? '' : tr('（目安）', ' (est.)')}`;
+    box.querySelector('.st').textContent = s.text;
+    box.title = s.text + '\n' + (s.measured ? tr('効き量：実際に音が変わった量（3 dB の変化で 100 %）', 'Effect: how much the sound really changed (3 dB = 100 %)')
+      : tr('効き量の目安（設定値から）。「効き量を実測」で実際の変化量になります', 'Estimated from the settings. Press "Measure effects" for the real change'));
+  }
+}
+function measureFx() {
+  if (!cur || fxBusy) return;
+  if (solveBusy) { status(tr('音量合わせが終わってから測ります', 'Measure after the loudness match finishes')); return; }
+  fxBusy = true; $('measureFx').disabled = true;
+  busy(tr('効き量を測っています（10〜20 秒）…', 'Measuring effects (10–20 s)…'));
+  worker.postMessage({ type: 'effects', key: fxKeyOf(), params: cur });
 }
 
 // ------------------------------------------------------------------ spice menu + undo
@@ -702,6 +739,7 @@ $('presetName').onkeydown = (e) => { if (e.key === 'Enter') $('presetSave').clic
 $('presetLoad').onclick = () => { const n = $('presetSel').value, p = store.get('am5.presets', {})[n]; if (!p) return; snapshot(); cur.off = { ...p.off }; setValues(p, Object.keys(p).filter((k) => k !== 'off')); spiceMsg(tr(`プリセット「${n}」を読み込みました`, `Preset "${n}" loaded`)); };
 $('presetDel').onclick = () => { const ps = store.get('am5.presets', {}); delete ps[$('presetSel').value]; store.set('am5.presets', ps); refreshPresets(); };
 $('forget').onclick = () => { if (confirm(tr('学習した好みをリセットしますか？', 'Reset the learned preferences?'))) { store.set('am5.prefs', {}); status(tr('好みの学習をリセットしました', 'Learned preferences reset')); } };
+$('measureFx').onclick = measureFx;
 $('allOff').onclick = () => { snapshot(); setOff(MOD_IDS, true); spiceMsg(tr('すべてバイパスしました。使うモジュールだけスイッチでONにしてください', 'Everything bypassed. Switch on only the modules you want')); };
 $('allOn').onclick = () => { snapshot(); setOff(MOD_IDS.filter((id) => id !== 'drift' && id !== 'kick'), false); // the late low-end control stays as it is
   spiceMsg(tr('すべてのモジュールをONにしました', 'All modules on')); };
@@ -834,7 +872,8 @@ function translateStatic() {
     'すべて解析直後の自動設定に戻す': 'Reset everything to the auto settings', '↺ リセット': '↺ Reset',
     'この曲の解析結果と、自動設定の理由': 'Analysis of this song and why it was set this way', '診断': 'Diagnosis', '自動設定の理由': 'Why these settings',
     '全モジュールを素通しにして、ゼロから自分で組む（音量合わせのリミッターだけ残ります）': 'Bypass every module and build from scratch (only the loudness limiter stays)',
-    'すべてバイパス': 'Bypass all', 'すべてON': 'All on', '↶ 元に戻す': '↶ Undo',
+    'すべてバイパス': 'Bypass all', 'すべてON': 'All on', '↶ 元に戻す': '↶ Undo', '効き量を実測': 'Measure effects',
+    'いまの設定で、各モジュールが実際にどれだけ音を変えているかを測ります（10〜20 秒）': 'Measures how much each module really changes the sound with the current settings (10–20 s)',
     '使い方ガイド': "User's guide", '技術仕様': 'Technical spec',
     'AetherMaster のプログラム（JavaScript・HTML・CSS）、信号処理アルゴリズム、自動設定のルールの著作権は Sonografica に帰属します。許可のない複製・改変・再配布・転載を禁じます。':
       'The AetherMaster program code (JavaScript, HTML, CSS), its signal-processing algorithms and its auto-setting rules are copyright Sonografica. Copying, modifying, redistributing or republishing them without permission is prohibited.',
