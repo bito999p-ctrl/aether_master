@@ -92,8 +92,8 @@ function onWorker(m) {
     if (solveQueued) { solveQueued = false; sendSolve(); } else {
       $('solving').textContent = ''; busy(null);
       // the target is past what the limiter can reach on this song (drive at its 24 dB stop, 2026-12-05)
-      status(m.reach ? `${fileName} — ${tr(`この曲は約 ${m.reach.lufs} LUFS が上限です（目標 ${cur.targetLufs} LUFS には届きません。これ以上はリミッターに押し込みすぎになります）`,
-        `This song tops out at about ${m.reach.lufs} LUFS (the ${cur.targetLufs} LUFS target is out of reach; more would overdrive the limiter)`)}`
+      status(m.reach ? `${fileName} — ${tr(`この曲の上限は約 ${m.reach.lufs} LUFS（目標 ${cur.targetLufs} には届きません）`,
+        `This song tops out near ${m.reach.lufs} LUFS (target ${cur.targetLufs} out of reach)`)}`
         : `${fileName} — ${tr('準備完了', 'ready')}`);
     }
   } else if (m.type === 'rendered') {

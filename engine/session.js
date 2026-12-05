@@ -288,7 +288,10 @@ export class Session {
     }
     const sl = (y1 - y0) / (x1 - x0);
     this.lastSlope = sl > 0.1 && sl < 1.5 ? sl : null;
-    // drive at its 24 dB stop and still short of the target: the loudness this song can reach (shown in the app)
+    // drive at its 24 dB stop and still short of the target: the loudness this song can reach (shown in the app).
+    // The stop is not the cause: once nearly every sample is limited, the slow second release (6 x release) keeps the
+    // gain at ceiling / peak envelope, so more drive no longer adds loudness (_test: +13 -> +24 dB gave +0.15 LU).
+    // Past that only faster release or clipping would add level, at the cost of distortion and pumping.
     this.lastReach = x1 >= 23.99 && y1 < -tol ? { lufs: +(y1 + target).toFixed(1) } : null;
     return +x1.toFixed(2);
   }
