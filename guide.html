@@ -134,7 +134,7 @@
 <p>画面に並ぶ順に説明します。</p>
 <div class="tw"><table>
   <tr><th>モジュール</th><th>主なつまみ</th><th>役割</th></tr>
-  <tr><td>ダイナミック EQ</td><td>各バンドの深さ（バンドは曲ごとに自動で入ります）</td><td>大きい瞬間だけ働くカット。例：低域の出すぎ（125–250 Hz など）、シンバル抑え (8k)、鳴り続ける共振、シャリシャリ抑え (9.5k)、歯擦音、明るすぎる高域を抑える (7k)、ハイハット抑え (10k)。赤いバーが、いま効いている量です。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で抑えます（入るのはハイハットが基準より飛び出している曲だけ）</td></tr>
+  <tr><td>ダイナミック EQ</td><td>各バンドの深さ（バンドは曲ごとに自動で入ります）</td><td>大きい瞬間だけ働くカット。例：低域の出すぎ（125–250 Hz など）、シンバル抑え（8k 前後）、鳴り続ける共振、シャリシャリ抑え（9.5k 前後）、歯擦音、明るすぎる高域を抑える (7k)、ハイハット抑え（10k 前後）。シンバル・シャリシャリ・歯擦音・高域のざらつき・ハイハットの中心周波数は、曲ごとに「大きい場面でいちばん伸びている所」に合わせ、名前に実際の周波数が出ます。曲の音程に合った山は共振ではなく曲の音として残し、出すぎた分だけを抑えます。赤いバーが、いま効いている量です。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で抑えます（入るのはハイハットが基準より飛び出している曲だけ）</td></tr>
   <tr><td>トーン</td><td>ローカット、低域シェルフ（周波数・量）、低域ベル（周波数・量）、こもり（周波数・量）、低中域のもたつき (160)、丸い輪郭 (1.3k)、とがり (3.8k)、高域シェルフ（周波数・量）、エア (16k)。シェルフの周波数は自動で曲ごとに決まります</td><td>曲全体の音色バランス（常にかかる EQ）</td></tr>
   <tr><td>手動 EQ</td><td>4 バンド（周波数・増減・幅 Q）</td><td>特定の帯域を削る・足す。EQ グラフ上で点をドラッグ（周波数・増減）、ホイールで幅、ダブルクリックでフラット</td></tr>
   <tr><td>磨き上げ</td><td>かける量（0〜150 %、最初は 100 %）</td><td>配信・AI 生成音源の高域にある、細かいざらつき（チリチリ・シュワシュワ）を周波数ごとにならして、なめらかにします（出っ張りを削り、へこみを埋める。形はそのまま）。音の明るさそのものは変えません。計算し直すので反映に十数秒かかります</td></tr>
@@ -186,7 +186,7 @@
 <h3>曲はどこかにアップロードされますか？</h3>
 <p>されません。解析・処理・書き出しは、すべてお使いのブラウザの中で行われます。</p>
 <h3>高域が痛い／こもる</h3>
-<p>AUTO の「耳に痛い・刺さる」「シャリシャリ・ザラつきを抑える」「こもり・にごりを取る」を 1 段ずつ試してください。CUSTOM では、ダイナミック EQ のシンバル抑え (8k)・シャリシャリ抑え (9.5k)・ハイハット抑え (10k)、高域シェルフ、パンチの「金物の立ち上がり丸め」で調整できます。チリチリ・シュワシュワした細かいざらつきは「磨き上げ」、ずっと鳴っている細いキーンという音は「シャリシャリ取り」の線を下げると減ります。</p>
+<p>AUTO の「耳に痛い・刺さる」「シャリシャリ・ザラつきを抑える」「こもり・にごりを取る」を 1 段ずつ試してください。CUSTOM では、ダイナミック EQ のシンバル抑え・シャリシャリ抑え・ハイハット抑え、高域シェルフ、パンチの「金物の立ち上がり丸め」で調整できます。チリチリ・シュワシュワした細かいざらつきは「磨き上げ」、ずっと鳴っている細いキーンという音は「シャリシャリ取り」の線を下げると減ります。</p>
 <h3>音が潰れて聴こえる</h3>
 <p>「自然に・つぶさない」側に動かすか、目標 LUFS を下げてください（-12〜-13 LUFS）。Limiter GR が大きく振れている場合は、音量を上げすぎています。</p>
 <h3>後半で低音がふくらむ／キックだけ飛び出す</h3>
@@ -312,7 +312,7 @@
 <h2 id="e5"><span class="n">05</span>CUSTOM mode</h2>
 <p>The top panel ("Analysis of this song and why it was set this way") shows the diagnosis and the reason for each auto setting. The modules, in screen order:</p>
 <ul>
-  <li><b>Dynamic EQ</b>: loud-moment-only cuts added per song, e.g. low-band excess (such as 125–250 Hz), cymbal control (8k), persistent resonances, fizz control (9.5k), sibilance, too-bright highs (7k) and hi-hat control (10k, only when the hats stick out over the reference). The red bar shows how much each is working now.</li>
+  <li><b>Dynamic EQ</b>: loud-moment-only cuts added per song, e.g. low-band excess (such as 125–250 Hz), cymbal control (around 8k), persistent resonances, fizz control (around 9.5k), sibilance, too-bright highs (7k) and hi-hat control (around 10k, only when the hats stick out over the reference). The cymbal, fizz, sibilance, top-grit and hi-hat bands centre on where the song grows most at loud moments, and their names show that frequency. Peaks on the song's pitch are kept as notes; only their excess is taken down. The red bar shows how much each is working now.</li>
   <li><b>Tone</b>: low cut, low shelf (freq, gain), low bell (freq, gain), mud (freq, gain), low-mid build-up (160), round outline (1.3k), pointiness (3.8k), high shelf (freq, gain) and air (16k). The shelf frequencies are set per song.</li>
   <li><b>Manual EQ</b>: 4 bands (freq, gain, Q), also draggable on the graph (drag = freq/gain, wheel = Q, double-click = flat).</li>
   <li><b>Polish</b> (Amount 0–150 %, 100 % to start): evens out the fine grain of a streamed or AI-generated top, bin by bin, for a glossier sound; does not change the brightness; takes some seconds to update.</li>
@@ -369,7 +369,7 @@
   <li><b>Harsh or dull highs?</b>
     <ul>
       <li>In AUTO, try the harsh / fizzy / muddy fixes.</li>
-      <li>In CUSTOM, use the cymbal (8k), fizz (9.5k) and hi-hat (10k) dynamic bells, the high shelf and the cymbal attack softening in Punch.</li>
+      <li>In CUSTOM, use the cymbal, fizz and hi-hat dynamic bells, the high shelf and the cymbal attack softening in Punch.</li>
       <li>Fine, grainy fizz: Polish. A thin, steady whine: lower the Tone-line cleaner's line.</li>
     </ul>
   </li>
