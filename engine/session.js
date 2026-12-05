@@ -138,6 +138,9 @@ export class Session {
       auto = next;
       if (changed) p = solve(i, tr(`${name}を直したので、その音で聴き直し中`, `fixed ${name}, re-checking with it`), true);
     });
+    // how many LU the limiter takes to reach the target (pre-limiter loudness + drive - target): recommend.js
+    // suggests the natural loudness when it is large (2.85 LU on "ambivalence" against 0.03-0.43 on 6 songs, 2026-12-06)
+    if (Number.isFinite(this.preLufs)) auto = { ...auto, decisions: { ...auto.decisions, limTakeLu: +(this.preLufs + p.driveDb - p.targetLufs).toFixed(2) } };
     return { auto, params: p };
   }
 
