@@ -8,7 +8,12 @@ import { tr } from './i18n.js';
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const REF_LUFS = -14; // the chain works on audio trimmed to this level
 
+const TUNE_CENTS = 15, NOTE_CAP = 9, NOTE_MAX = 3;
+const BAND_DEF = { high: 8000, fizz: 9500, deess: 7000, top: 11300, hat: 10000 };
+const kHz = (hz) => `${+(hz / 1000).toFixed(1)}k`;
+
 export function prescribe(d) {
+  const bh = { ...BAND_DEF, ...(d.bandHz || {}) };
   const reasons = [];
   const why = (key, text) => reasons.push({ key, text });
   let bpm = d.bpm || 120;
@@ -183,7 +188,7 @@ export function prescribe(d) {
   // on and off were the rest. Fizz att 200 / rel 3000 (moves per passage, not per hit), 8k rel 2000 (attack 5 kept:
   // a 100 ms attack let 11k surges to 4.5 on the melocore song). 2:30-2:50 wobble 0.40 -> 0.26 (bells off 0.14),
   // 2:20-2:35 0.36 -> 0.23; 10 songs: hat, crash, crest within +0.4 dB, top surge up to TOP_CAP 4.3 on 2 songs.
-    dyn.push({ id: 'high', label: tr('シンバル抑え (8k)', 'Cymbal control (8k)'), hz: 8000, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 2000, on: false });
+    dyn.push({ id: 'high', label: tr(`シンバル抑え (${kHz(bh.high)})`, `Cymbal control (${kHz(bh.high)})`), hz: bh.high, q: 0.5, depth: 0, ratio: 1.5, att: 5, rel: 2000, on: false });
   }
   // fixed narrow peaks 2-5 kHz (Suno's ~2.1/2.2/2.35/2.5 and 3.5-3.7 kHz): cut the excess over
   // +2.5 dB, narrow and on loud moments only. A 2x-excess rule (max 6) matched the loud-frame LTAS
@@ -195,12 +200,26 @@ export function prescribe(d) {
   // (クリームソーダ: 2.1 kHz = C7 in E♭; 2026-11-29 every 250 Hz-2.3 kHz peak there was a song note).
   const NAMES = ['C', 'C#', 'D', 'E♭', 'E', 'F', 'F#', 'G', 'A♭', 'A', 'B♭', 'B'];
   const noteOf = (hz) => { const m = 69 + 12 * Math.log2(hz / 440), r = Math.round(m); return { pc: ((r % 12) + 12) % 12, oct: Math.floor(r / 12) - 1, cents: (m - r) * 100 }; };
-  const songNote = (r) => { if (!ex) return null; const n = noteOf(r.hzExact || r.hz); return ex.scale.includes(n.pc) && Math.abs(n.cents) <= NOTE_CENTS ? n : null; };
+  // No key found: a peak within TUNE_CENTS of the peaks' common tuning is still a note (synced with the local chain's
+  // reso_cut, 2026-12-05: on 3 songs all 12 accompaniment peaks sat within +-10 cents of equal temperament).
+  const fp = (d.fixedPeaks || []).filter((r) => r.promDb >= 4 && r.persist >= 0.15);
+  const offs = fp.map((r) => noteOf(r.hzExact || r.hz).cents).sort((a, b) => a - b);
+  const tune = offs.length >= 3 ? offs[offs.length >> 1] : 0;
+  const songNote = (r) => { const n = noteOf(r.hzExact || r.hz);
+    if (ex) return ex.scale.includes(n.pc) && Math.abs(n.cents) <= NOTE_CENTS ? n : null;
+    return offs.length >= 3 && Math.abs(n.cents - tune) <= TUNE_CENTS ? n : null; };
   const kept = [];
   const peaks = [];
-  for (const r of (d.fixedPeaks || []).filter((r) => r.promDb >= 4 && r.persist >= 0.15).sort((a, b) => b.promDb - a.promDb)) {
+  let nk = 0;
+  for (const r of fp.sort((a, b) => b.promDb - a.promDb)) {
     const n = songNote(r);
-    if (n) { kept.push(`${r.hz} Hz = ${NAMES[n.pc]}${n.oct}`); continue; }
+    if (n) {
+      kept.push(`${r.hz} Hz = ${NAMES[n.pc]}${n.oct}`);
+      // a note that stands far out is kept but its excess over NOTE_CAP is taken down at loud moments (max NOTE_MAX)
+      if (r.promDb > NOTE_CAP) dyn.push({ id: `note${nk++}`, label: tr(`出すぎた音 ${r.hz} Hz`, `Over-prominent note ${r.hz} Hz`), hz: r.hz, q: 8,
+        depth: +clamp(r.promDb - NOTE_CAP, 0.5, NOTE_MAX).toFixed(1), ratio: 3, att: 5, rel: 80, on: true });
+      continue;
+    }
     if (!peaks.some((k) => Math.abs(Math.log2(r.hz / k.hz)) < 1 / 12)) peaks.push(r);
   }
   if (kept.length) why('resNote', tr(`${kept.join(' / ')} は曲のスケール（${ex.scale.map((c) => NAMES[c]).join(' ')}）の音程上 → 共振ではなく曲の音として残す`, `${kept.join(' / ')} sit on the song's scale (${ex.scale.map((c) => NAMES[c]).join(' ')}) → kept as the song's notes, not resonances`));
@@ -225,9 +244,9 @@ export function prescribe(d) {
   // Suno fizz: metallic hash centred around 9-10 kHz (cymbals / vocal air). Narrow and loud-only,
   // so the top keeps its sheen the rest of the time; deepened by the master measurement (tameAir).
   // depth set by tameAir from the master's 9-10 kHz share / spikes (was a fixed 1 dB, 2 dB on bright sources)
-  dyn.push({ id: 'fizz', label: tr('シャリシャリ抑え (9.5k)', 'Fizz control (9.5k)'), hz: 9500, q: 2, depth: 0, ratio: 3, att: 200, rel: 3000, on: false });
+  dyn.push({ id: 'fizz', label: tr(`シャリシャリ抑え (${kHz(bh.fizz)})`, `Fizz control (${kHz(bh.fizz)})`), hz: bh.fizz, q: 2, depth: 0, ratio: 3, att: 200, rel: 3000, on: false });
   const sibDepth = ballad || brightSource ? 0 : 1.5;
-  dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: 7000, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
+  dyn.push({ id: 'deess', label: tr('歯擦音', 'Sibilance'), hz: bh.deess, q: 2, depth: sibDepth, ratio: 3, att: 1, rel: 50, on: sibDepth > 0 });
   // over-bright highs: depth set by liftHigh from the master's loud >5 kHz share; starts off
   dyn.push({ id: 'bright', label: tr('明るすぎる高域を抑える (7k)', 'Over-bright highs (7k)'), hz: 7000, q: 0.5, depth: 0, ratio: 1.5, att: 10, rel: 250, on: false });
   why('deess', sibDepth ? tr('歯擦音（6〜8 kHz）を速いアタックで軽く抑える', 'Light, fast-attack control of sibilance (6–8 kHz)') : tr('明るい／暗い音源なので歯擦音処理はオフ（艶を守る）', 'Bright/dark source, so sibilance control is off (keeps the sheen)'));
@@ -271,7 +290,7 @@ export function prescribe(d) {
   if (d.endAbrupt) why('endTail', tr('曲の最後がブツッと切れている → 書き出し時に最後の 0.45 秒だけから作った短い残響（500 Hz 以上、1.5 秒）を切れ目のあとに足す（曲本体は変えない）',
     'The song ends with a hard cut → on export, a short room tail (above 500 Hz, 1.5 s) made from the last 0.45 s only is added after the cut (the song itself is unchanged)'));
 
-  const decisions = { bpm: +bpm.toFixed(1), is808, dense, movingBass, subBass, brightSource, veryDark, ballad, sparseDrums,
+  const decisions = { bandHz: bh, bpm: +bpm.toFixed(1), is808, dense, movingBass, subBass, brightSource, veryDark, ballad, sparseDrums,
     kickStrong: kc != null && kc - KICK_RANGE[1] >= 0.1, muddy: mudRatio != null && mudRatio - MUD_RANGE[1] >= 0.3, lowMidOverPresDb: mudRatio,
     highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +spread.toFixed(1), endAbrupt: !!d.endAbrupt, srcKickCrestDb: d.kickCrestDb ?? null, srcMicroCrestDb: d.microCrestDb ?? null,
     srcHfDb: d.hfLoud ? +d.hfLoud.above5kDb.toFixed(1) : null,
@@ -357,6 +376,7 @@ export const CRASH_CAP = -19, HAT_CAP = -12;
 const CRASH_MAX = 3, HAT_MAX = 6, HF_FLOOR = 0.5;
 export function tameAir(auto, x) {
   const dec = auto.decisions || {};
+  const bh = { ...BAND_DEF, ...(dec.bandHz || {}) };
   const e = Math.min(3, x.shareDb), k = x.spikeDb, tx = x.topDb || 0;
   const cx = x.crashDb ?? -99, hx = x.hatDb ?? -99;
   // ballads (2026-11-29, excess only): no blanket off. Their 9-10 kHz share is mostly vocal air, so only spikes,
@@ -381,26 +401,26 @@ export function tameAir(auto, x) {
     hi.depth = +Math.min(CRASH_MAX, Math.max(floor, cx)).toFixed(1); hi.on = hi.depth > 0;
     const pk = (CRASH_CAP + cx).toFixed(1);
     reasons.push({ key: 'high', text: cx > 0
-      ? tr(`大きい所のシンバルのピーク（6〜11 kHz、${pk} dB）が基準（${CRASH_CAP} dB）を ${cx.toFixed(1)} dB 超える → 鳴っている間だけ 8 kHz 付近を ${hi.depth} dB 抑える`,
-        `Cymbal peaks on the loud parts (6–11 kHz, ${pk} dB) ${cx.toFixed(1)} dB over the reference range (${CRASH_CAP} dB) → ${hi.depth} dB around 8 kHz while they ring`)
+      ? tr(`大きい所のシンバルのピーク（6〜11 kHz、${pk} dB）が基準（${CRASH_CAP} dB）を ${cx.toFixed(1)} dB 超える → 鳴っている間だけ ${kHz(bh.high)} 付近を ${hi.depth} dB 抑える`,
+        `Cymbal peaks on the loud parts (6–11 kHz, ${pk} dB) ${cx.toFixed(1)} dB over the reference range (${CRASH_CAP} dB) → ${hi.depth} dB around ${kHz(bh.high)} while they ring`)
       : hi.depth > 0 ? tr(`シンバルのピーク（${pk} dB）は基準内（${CRASH_CAP} dB）→ シンバル抑えは最小の ${hi.depth} dB だけ`,
         `Cymbal peaks (${pk} dB) within the reference range (${CRASH_CAP} dB) → cymbal control only ${hi.depth} dB`)
       : tr(`シンバルのピーク（${pk} dB）は基準内（${CRASH_CAP} dB）→ シンバル抑えなし`, `Cymbal peaks (${pk} dB) within the reference range (${CRASH_CAP} dB) → no cymbal control`) });
   }
   if (top) {
     const depth = +Math.min(4, Math.max(1.5, 6 * tx)).toFixed(1), surge = (TOP_CAP + tx).toFixed(1);
-    p.dyn.push({ id: 'top', label: tr('高域のざらつき抑え (11k)', 'Top-end grit control (11k)'), hz: 11300, q: 1.5, depth, ratio: 3, att: 2, rel: 80, on: true });
-    reasons.push({ key: 'top', text: tr(`大きい所で 10.5〜12.5 kHz が波打つように突き出る（${surge} dB、目安 ${TOP_CAP} dB 以下）→ 11 kHz 付近を大きい瞬間だけ ${depth} dB 抑える（高域全体は削らないのでこもらない）`,
-      `10.5–12.5 kHz surges on the loud parts (${surge} dB, typical ≤ ${TOP_CAP} dB) → ${depth} dB around 11 kHz at loud moments only (the rest of the top is kept, so it doesn't dull)`) });
+    p.dyn.push({ id: 'top', label: tr(`高域のざらつき抑え (${kHz(bh.top)})`, `Top-end grit control (${kHz(bh.top)})`), hz: bh.top, q: 1.5, depth, ratio: 3, att: 2, rel: 80, on: true });
+    reasons.push({ key: 'top', text: tr(`大きい所で 10.5〜12.5 kHz が波打つように突き出る（${surge} dB、目安 ${TOP_CAP} dB 以下）→ ${kHz(bh.top)} 付近を大きい瞬間だけ ${depth} dB 抑える（高域全体は削らないのでこもらない）`,
+      `10.5–12.5 kHz surges on the loud parts (${surge} dB, typical ≤ ${TOP_CAP} dB) → ${depth} dB around ${kHz(bh.top)} at loud moments only (the rest of the top is kept, so it doesn't dull)`) });
   }
   // hi-hat band last: after the 11k bell it catches what is left; per-hit cap = how far the hats stick out
   const hpk = (HAT_CAP + hx).toFixed(1);
   if (hx > 0) {
     const cap = +Math.min(HAT_MAX, Math.max(1, hx)).toFixed(1);
-    p.dyn.push({ id: 'hat', label: tr('ハイハット抑え (10k)', 'Hi-hat control (10k)'), hz: 10000, q: 0.8, depth: 0, ratio: 1.5, att: 5, rel: 200,
+    p.dyn.push({ id: 'hat', label: tr(`ハイハット抑え (${kHz(bh.hat)})`, `Hi-hat control (${kHz(bh.hat)})`), hz: bh.hat, q: 0.8, depth: 0, ratio: 1.5, att: 5, rel: 200,
       fast: 6, sens: 1, fratio: 4, frel: 300, cap, on: true });
-    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が基準（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに 10 kHz 付近を最大 ${cap} dB 抑え、約 0.3 秒かけて戻す`,
-      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the reference range (${HAT_CAP} dB) → up to ${cap} dB per hit around 10 kHz, let go over about 0.3 s`) });
+    reasons.push({ key: 'hat', text: tr(`ハイハットの一打（7.5〜13 kHz、${hpk} dB）が基準（${HAT_CAP} dB）を ${hx.toFixed(1)} dB 超える → 一打ごとに ${kHz(bh.hat)} 付近を最大 ${cap} dB 抑え、約 0.3 秒かけて戻す`,
+      `Hi-hat hits (7.5–13 kHz, ${hpk} dB) ${hx.toFixed(1)} dB over the reference range (${HAT_CAP} dB) → up to ${cap} dB per hit around ${kHz(bh.hat)}, let go over about 0.3 s`) });
   } else reasons.push({ key: 'hat', text: tr(`ハイハットの一打（${hpk} dB）は基準内（${HAT_CAP} dB）→ ハイハット抑えなし`, `Hi-hat hits (${hpk} dB) within the reference range (${HAT_CAP} dB) → no hi-hat control`) });
   return { ...out, params: p, reasons };
 }

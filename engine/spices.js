@@ -124,6 +124,13 @@ export function applyDeltas(p, deltas, sign = 1) {
   return done;
 }
 
+// Would this step change the sound? (2026-12-05: "drum attack ◀" with punch 0 and glue off, or "texture ◀" with no
+// tape harmonics, changed nothing.) Moves on a module that is off (glue with no depth) don't count.
+export function stepEffect(p, deltas) {
+  const q = structuredClone(p), done = applyDeltas(q, deltas);
+  return Object.entries(done).some(([k, d]) => Math.abs(d) > 1e-6 && !(k.startsWith('glue') && !(p.glueDepth > 0)));
+}
+
 // Human-readable summary of applied deltas
 export function describe(done, p) {
   return Object.entries(done).filter(([, d]) => Math.abs(d) > 1e-6).map(([k, d]) => {

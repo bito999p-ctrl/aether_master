@@ -4,7 +4,7 @@ import { GROUPS } from './engine/controls.js';
 import { MasterChain, DEFAULTS } from './engine/chain.js';
 import { Spectrum } from './spectrum.js';
 import { EqGraph, BAND_COL } from './eqgraph.js';
-import { AXES, FIXES, MAX_LEVEL, recommend, applyDeltas, describe } from './engine/spices.js';
+import { AXES, FIXES, MAX_LEVEL, recommend, applyDeltas, describe, stepEffect } from './engine/spices.js';
 import { GENRES, guessGenre, genreDeltas } from './engine/genres.js';
 import { ENGINE_VERSION } from './engine/version.js';
 import { LANG, tr, setLang } from './engine/i18n.js';
@@ -89,7 +89,13 @@ function onWorker(m) {
     for (const d of cur.dyn) { const s = m.params.dyn.find((x) => x.id === d.id); if (s) d.thr = s.thr; }
     pushParams();
     askDrift();
-    if (solveQueued) { solveQueued = false; sendSolve(); } else { $('solving').textContent = ''; busy(null); status(`${fileName} — ${tr('準備完了', 'ready')}`); }
+    if (solveQueued) { solveQueued = false; sendSolve(); } else {
+      $('solving').textContent = ''; busy(null);
+      // the target is past what the limiter can reach on this song (drive at its 24 dB stop, 2026-12-05)
+      status(m.reach ? `${fileName} — ${tr(`この曲は約 ${m.reach.lufs} LUFS が上限です（目標 ${cur.targetLufs} LUFS には届きません。これ以上はリミッターに押し込みすぎになります）`,
+        `This song tops out at about ${m.reach.lufs} LUFS (the ${cur.targetLufs} LUFS target is out of reach; more would overdrive the limiter)`)}`
+        : `${fileName} — ${tr('準備完了', 'ready')}`);
+    }
   } else if (m.type === 'rendered') {
     $('qc').textContent = `${tr('書き出し', 'Exported')}: ${m.fs / 1000} kHz / ${m.qc.lufs} LUFS / ${m.qc.truePeakDb} dBTP`;
     busy(null);
@@ -638,6 +644,11 @@ function renderSpices() {
       b.innerHTML = dir < 0 ? `◀ ${isRec(ax.id, dir) ? '★' : ''}${side.label}<small>${side.hint}</small>`
         : `${isRec(ax.id, dir) ? '★' : ''}${side.label} ▶<small>${side.hint}</small>`;
       b.onclick = () => tapAxis(ax.id, dir);
+      // a step that would change nothing on this song (already at the floor): shown, but not pressable
+      if (lv * dir >= 0 && Math.abs(lv) < MAX_LEVEL && !stepEffect(cur, side.step(ctxOf()))) {
+        b.disabled = true;
+        b.title = tr('この曲ではもう効果がありません（すでに最小です）', 'No further effect on this song (already at the minimum)');
+      }
       return b;
     };
     const mid = document.createElement('div'); mid.className = 'mid';

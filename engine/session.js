@@ -32,7 +32,15 @@ export class Session {
     { const t = toneScan(this.M, this.fs, PIN_LO, PIN_HI); this.diag.tenLines = t.lines; this.diag.tenSecLines = t.section; }
     this.diag.endAbrupt = abruptEnd(this.M, this.fs);
     this.diag.kickHits = kickHits(this.M, this.fs);
-    this.diag.hfHitPct = hfHitShare(this.M, this.fs);
+    // cymbal-attack share on the polished source (2026-12-05): Polish already takes ~1 dB off each 4-16 kHz hit, so
+    // measured on the raw source the softener was set 0.5-1 dB deeper than needed on 3 songs. Default amount (100 %);
+    // the result is kept as the Polish cache, so ensureLine reuses it.
+    {
+      if (!this.glossOut || this.glossOut.key !== 'g1') this.glossOut = { key: 'g1', ...gloss(this.srcL, this.srcR, this.fs, 1) };
+      const g = this.glossOut, Mg = new Float32Array(g.L.length);
+      for (let i = 0; i < Mg.length; i++) Mg[i] = 0.5 * (g.L[i] + g.R[i]);
+      this.diag.hfHitPct = hfHitShare(Mg, this.fs);
+    }
     this.diag.lowDrift = lowDrift(this.srcL, this.srcR, this.fs);
     return this.diag;
   }
@@ -280,6 +288,8 @@ export class Session {
     }
     const sl = (y1 - y0) / (x1 - x0);
     this.lastSlope = sl > 0.1 && sl < 1.5 ? sl : null;
+    // drive at its 24 dB stop and still short of the target: the loudness this song can reach (shown in the app)
+    this.lastReach = x1 >= 23.99 && y1 < -tol ? { lufs: +(y1 + target).toFixed(1) } : null;
     return +x1.toFixed(2);
   }
 

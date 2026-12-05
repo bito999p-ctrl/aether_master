@@ -32,8 +32,9 @@ self.onmessage = (e) => {
       s.ensureLine(m.params, (f) => post('progress', { stage: msg, text: msg, f }));
       postLine();
       const p = s.calibrate(m.params);
+      s.lastReach = null;
       if (m.lockLoudness) p.driveDb = s.solveLoudness(p, progress(tr('ラウドネス', 'Loudness')), { fast: true });
-      post('solved', { id: m.id, params: p, ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });
+      post('solved', { id: m.id, params: p, reach: s.lastReach, ltas: { src: s.sourceLtas(p.targetLufs), master: s.masterLtas(p) } });
     } else if (m.type === 'drift') {
       post('drift', { key: m.key, rep: s.driftReport(m.params) });
     } else if (m.type === 'render') {

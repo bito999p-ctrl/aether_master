@@ -48,6 +48,12 @@ const pct = (arr, p) => {
 const median = (a) => pct(a, 50);
 const db = (p) => 10 * Math.log10(p + 1e-20);
 
+// loud-only high bands: [id, search lo, search hi, fixed centre used before 2026-12-05]
+// (fizz before high: the broad cymbal band keeps 1/4 octave away from the fizz centre, so the two loud-only cuts
+// don't land on one spot; Bullet Line put both at ~10 kHz, 3 + 2.3 dB, 2026-12-05). high starts at 7 kHz: below it the
+// loud-part growth is often the chorus vocal, not cymbals (Bullet Line moved a 3 dB cut to 6.45 kHz)
+export const BAND_RANGES = [['fizz', 8500, 10500, 9500], ['high', 7000, 11000, 8000], ['deess', 5000, 9000, 7000],
+  ['top', 10500, 12500, 11300], ['hat', 7500, 13000, 10000]];
 function smooth(a, w) { // centred moving average (odd w)
   const h = w >> 1, n = a.length, out = new Float64Array(n), cs = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + a[i];
@@ -212,6 +218,28 @@ export function diagnose(L, R, fs, onProgress = () => {}) {
   out.harshBins = pickPeaks(freqs.subarray(0, maxBin + 1), g, 4500, 14000, 3, 1 / 3, 2.0)
     .map((r) => ({ hz: Math.round(r.hz), relGrowthDb: +r.score.toFixed(1) }));
 
+  // Where each loud-only high band actually grows on this song (2026-12-05, "cut where it sticks out", not at a
+  // fixed frequency): the bin of the largest loud-vs-typical growth inside the band's own range; the old fixed centre
+  // when nothing in the range grows 0.5 dB more than the range's median.
+  out.bandHz = {};
+  for (const [id, lo, hi, def] of BAND_RANGES) {
+    // a real peak: a local maximum (over +-3 bins) at least 1/12 octave inside the range. A slope across the range
+    // used to land on its edge (first test: 6250 / 10750 / 12850 Hz), which is not something sticking out.
+    let kb = -1;
+    const vals = [], a = lo * 2 ** (1 / 12), b = hi * 2 ** (-1 / 12);
+    for (let k = 3; k <= maxBin - 3; k++) {
+      if (freqs[k] < lo || freqs[k] >= hi) continue;
+      vals.push(g[k]);
+      if (freqs[k] < a || freqs[k] >= b) continue;
+      if (id === 'high' && Math.abs(Math.log2(freqs[k] / out.bandHz.fizz)) < 1 / 4) continue;
+      let top = true;
+      for (let j = 1; j <= 3; j++) if (g[k - j] > g[k] || g[k + j] > g[k]) top = false;
+      if (top && (kb < 0 || g[k] > g[kb])) kb = k;
+    }
+    vals.sort((a, b) => a - b);
+    const med = vals.length ? vals[vals.length >> 1] : 0;
+    out.bandHz[id] = kb >= 0 && g[kb] - med >= 0.5 ? Math.round(freqs[kb] / 50) * 50 : def;
+  }
   out.fixedPeaks = fixedPeaks(spec, tot, loud, freqs, maxBin);
   out.hfLoud = hfLoud(M, fs);
   // loud-frame spectrum in 1/6-octave bands (each frame normalised), to predict what a tone move does
