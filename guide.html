@@ -134,7 +134,7 @@
 <p>画面に並ぶ順に説明します。</p>
 <div class="tw"><table>
   <tr><th>モジュール</th><th>主なつまみ</th><th>役割</th></tr>
-  <tr><td>ダイナミック EQ</td><td>各バンドの深さ（バンドは曲ごとに自動で入ります）</td><td>大きい瞬間だけ働くカット。例：低域の出すぎ（125–250 Hz など）、シンバル抑え（8k 前後）、鳴り続ける共振、シャリシャリ抑え（9.5k 前後）、歯擦音、明るすぎる高域を抑える (7k)、ハイハット抑え（10k 前後）。シンバル・シャリシャリ・歯擦音・高域のざらつき・ハイハットの中心周波数は、曲ごとに「大きい場面でいちばん伸びている所」に合わせ、名前に実際の周波数が出ます。曲の音程に合った山は共振ではなく曲の音として残し、出すぎた分だけを抑えます。赤いバーが、いま効いている量です。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で抑えます（入るのはハイハットが基準より飛び出している曲だけ）</td></tr>
+  <tr><td>ダイナミック EQ</td><td>各バンドの深さ（バンドは曲ごとに自動で入ります）</td><td>大きい瞬間だけ働くカット。例：低域の出すぎ（125〜250 Hz など）、シンバル抑え（8 kHz 前後）、鳴り続ける共振、シャリシャリ抑え（9.5 kHz 前後）、歯擦音、明るすぎる高域を抑える (7k)、ハイハット抑え（10 kHz 前後）。シンバル・シャリシャリ・歯擦音・高域のざらつき・ハイハットの中心周波数は、曲ごとに「大きい場面でいちばん伸びている所」に合わせ、名前に実際の周波数が出ます。曲の音程に合った山は共振ではなく曲の音として残し、出すぎた分だけを抑えます。赤いバーが、いま効いている量です。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で抑えます（入るのはハイハットが基準より飛び出している曲だけ）</td></tr>
   <tr><td>トーン</td><td>ローカット、低域シェルフ（周波数・量）、低域ベル（周波数・量）、こもり（周波数・量）、低中域のもたつき (160)、丸い輪郭 (1.3k)、とがり (3.8k)、高域シェルフ（周波数・量）、エア (16k)。シェルフの周波数は自動で曲ごとに決まります</td><td>曲全体の音色バランス（常にかかる EQ）</td></tr>
   <tr><td>手動 EQ</td><td>4 バンド（周波数・増減・幅 Q）</td><td>特定の帯域を削る・足す。EQ グラフ上で点をドラッグ（周波数・増減）、ホイールで幅、ダブルクリックでフラット</td></tr>
   <tr><td>磨き上げ</td><td>かける量（0〜150 %、最初は 100 %）</td><td>配信・AI 生成音源の高域にある、細かいざらつき（チリチリ・シュワシュワ）を周波数ごとにならして、なめらかにします（出っ張りを削り、へこみを埋める。形はそのまま）。音の明るさそのものは変えません。計算し直すので反映に十数秒かかります</td></tr>
@@ -148,9 +148,9 @@
   <tr><td>ラウドネス</td><td>目標 LUFS、シーリング、リミッター リリース</td><td>最終音量と、ピークの上限</td></tr>
 </table></div>
 <ul>
-  <li>スライダーを動かすと、すぐ音に反映されます。<b>水色の目盛り</b>がオート設定の位置です。</li>
+  <li>スライダーを動かすと、すぐ音に反映されます。<b>水色の目盛り</b>が自動設定の位置です。</li>
   <li><b>水色の名前</b>は、自動設定がこの曲のために動かした項目です。カーソルを乗せると理由が出ます。</li>
-  <li><b>↺</b> を押すか、ラベルをダブルクリックすると、その項目がオートの値に戻ります。</li>
+  <li><b>↺</b> を押すか、ラベルをダブルクリックすると、その項目が自動設定の値に戻ります。</li>
   <li>各モジュールの <b>ON／OFF</b> スイッチで、そのモジュールを素通しにできます。</li>
   <li><b>すべてバイパス</b>にすると、音量合わせのリミッターだけを残してゼロから組めます。<b>すべてON</b> で全モジュールを戻します。</li>
   <li>手動 EQ は、EQ グラフ上の点をドラッグ（周波数・増減）、ホイール（幅）、ダブルクリック（フラット）でも動かせます。</li>
@@ -312,11 +312,11 @@
 <h2 id="e5"><span class="n">05</span>CUSTOM mode</h2>
 <p>The top panel ("Analysis of this song and why it was set this way") shows the diagnosis and the reason for each auto setting. The modules, in screen order:</p>
 <ul>
-  <li><b>Dynamic EQ</b>: loud-moment-only cuts added per song, e.g. low-band excess (such as 125–250 Hz), cymbal control (around 8k), persistent resonances, fizz control (around 9.5k), sibilance, too-bright highs (7k) and hi-hat control (around 10k, only when the hats stick out over the reference). The cymbal, fizz, sibilance, top-grit and hi-hat bands centre on where the song grows most at loud moments, and their names show that frequency. Peaks on the song's pitch are kept as notes; only their excess is taken down. The red bar shows how much each is working now.</li>
+  <li><b>Dynamic EQ</b>: loud-moment-only cuts added per song, e.g. low-band excess (such as 125–250 Hz), cymbal control (around 8 kHz), persistent resonances, fizz control (around 9.5 kHz), sibilance, too-bright highs (7k) and hi-hat control (around 10 kHz, only when the hats stick out over the reference). The cymbal, fizz, sibilance, top-grit and hi-hat bands centre on where the song grows most at loud moments, and their names show that frequency. Peaks on the song's pitch are kept as notes; only their excess is taken down. The red bar shows how much each is working now.</li>
   <li><b>Tone</b>: low cut, low shelf (freq, gain), low bell (freq, gain), mud (freq, gain), low-mid build-up (160), round outline (1.3k), pointiness (3.8k), high shelf (freq, gain) and air (16k). The shelf frequencies are set per song.</li>
   <li><b>Manual EQ</b>: 4 bands (freq, gain, Q), also draggable on the graph (drag = freq/gain, wheel = Q, double-click = flat).</li>
   <li><b>Polish</b> (Amount 0–150 %, 100 % to start): evens out the fine grain of a streamed or AI-generated top, bin by bin, for a glossier sound; does not change the brightness; takes some seconds to update.</li>
-  <li><b>Tone-line cleaner</b> (line height −6 to +6 dB, amount 0–100 %): draws a smooth line over 8–16 kHz and cuts only what stands above it; lower the line to cut deeper, raise it to cut less; takes some seconds to update.</li>
+  <li><b>Tone-line cleaner</b> (line height -6 to +6 dB, amount 0–100 %): draws a smooth line over 8–16 kHz and cuts only what stands above it; lower the line to cut deeper, raise it to cut less; takes some seconds to update.</li>
   <li><b>Late low-end control</b> (Light / Standard / Strong, amount 0–150 %): takes down only the lows that grow in the second half of a song; level is not ridden. On by itself only in clear cases, off when a new low instrument enters mid-song. Same verdict and graphs as in AUTO (<a href="#e4">04</a>).</li>
   <li><b>Kick control</b> (Light / Standard / Strong, amount 0–100 %): takes down only the hits that jump above the song's usual kick, below 150 Hz, by up to 6 dB; the overall level stays the same. Off at first and never switched on automatically. It can also react to fast-attack bass. GR shows the reduction now.</li>
   <li><b>Punch</b>: attack (lows), tail tightening, low level (transients below 150 Hz; negative attack softens the kick, used automatically only when it is over the reference range), and cymbal attack softening (above 5k), which rounds only the onsets above 5 kHz on each hit, sized by how many sharp hits the song has (up to 4 dB). It is bypassed with the dynamic EQ.</li>
