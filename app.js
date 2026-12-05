@@ -907,7 +907,7 @@ function translateStatic() {
     '再生／停止（Space）': 'Play / stop (Space)', '再生／停止': 'Play / stop', '加工前の音と比べる（B キー）': 'Compare with the original (B key)',
     'マスター': 'Master', '原音': 'Original', '再生位置': 'Position', 'スライダーを動かしても音量を目標 LUFS に保つ。A/B の原音も同じラウドネスにそろえて鳴らす': 'Keep the loudness at the target LUFS while you move sliders; A/B plays the original at the same loudness',
     'ラウドネス固定': 'Loudness lock', 'LUFS固定': 'LUFS lock', '周波数スペクトル（カーソルで周波数を表示）': 'Spectrum (hover to read the frequency)',
-    'ブラウザで完結するマスタリング': 'Mastering, right in your browser', '曲に合わせて、仕上げる。': 'Finished to fit your song.',
+    'ブラウザで完結するマスタリング': 'Mastering, right in your browser', 'その一曲を、もっと好きになる音へ。': 'Make the song you love sound even better.',
     '曲を読み込むだけ。インストール不要で、曲はどこにも送られません。': 'Just load a song. Nothing to install, and your song never leaves this page.',
     '曲ごとに分析': 'Analysed per song', '一曲ずつ解析して、その曲に合った設定を作ります。': 'Each song is analysed to build settings that suit it.',
     'おまかせで自動': 'Automatic', 'よくわからなくても、読み込めば自動でセッティング。': 'No expertise needed: load a song and it sets itself up.',
