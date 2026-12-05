@@ -24,7 +24,7 @@
 <header class="hero">
   <div class="kick">AETHERMASTER 5 · TECHNICAL SPECIFICATION</div>
   <h1>技術仕様</h1>
-  <p>エンジン <span class="m" id="verJa">2026-09-28.4</span> 時点の仕様です。数値は既定値・自動設定の値です。</p>
+  <p>エンジン <span class="m" id="verJa">2026-12-05.1</span> 時点の仕様です。数値は既定値・自動設定の値です。</p>
 </header>
 
 <nav class="toc"><b>目次</b><ol>
@@ -61,23 +61,42 @@
 <p>リアルタイム再生と書き出しは同じ <code>MasterChain</code> を使うので、試聴した音と書き出した音は一致します（書き出しでは最終の音量・ピーク補正のみ追加）。</p>
 
 <h2 id="t3"><span class="n">03</span>信号処理チェーン</h2>
-<pre>（下処理・元音源に 1 回）磨き上げ → シャリシャリ取り → 後半の低音補正
+<pre>（下処理・元音源に 1 回、設定が変わったときだけ再計算）
+ 磨き上げ → シャリシャリ取り（8–16 kHz のなめらかな線）→ 後半の低音補正
+
+（リアルタイム再生と書き出しで共通の MasterChain）
  入力トリム（-14 LUFS 基準にそろえる）
  → HPF（4 次 Butterworth）
- → トーン EQ（低域シェルフ 40–250 Hz / 低域ベル / こもり / 高域シェルフ / エア 16 kHz）
+ → トーン EQ（低域シェルフ 40–250 Hz / 低域ベル / こもり / 低中域 160 Hz / 丸い輪郭 1.3 kHz
+              / とがり 3.8 kHz / 高域シェルフ / 12 kHz ガード / エア 16 kHz）
  → 手動 EQ 4 バンド
+ → 区間ごとの低域カット（曲の一部だけ大きくなる低域帯、時間でオートメーション）
  → ダイナミック EQ（最大 10 バンド、大きい瞬間だけ働く）
+ → 金物の立ち上がり丸め（5 kHz 以上）
+ → キックを抑える（150 Hz 以下、初期値 OFF）
  → パンチ（150 Hz 以下のトランジェント）
  → グルーコンプ
  → カラー（テープ／真空管系の倍音）
  → 空間（FDN リバーブ、数 % のみ）
  → ステレオ（低域モノラル化・幅・M/S プレゼンス）
  → True Peak リミッター（ラウドネス固定でドライブを自動決定）</pre>
-<p>各モジュールはスイッチで素通しにできます（素通し時は中立値で処理）。</p>
+<p>各モジュールはスイッチで素通しにできます（素通し時は中立値で処理）。トーンを OFF にすると区間ごとの低域カットも、ダイナミック EQ を OFF にすると金物の立ち上がり丸めも素通しになります。下処理の 3 つは元音源に対して 1 回だけ計算し、結果をキャッシュします（直近 2 つの設定を保持するので、ON／OFF の切り替えと元に戻すはすぐに反映されます）。</p>
 
 <h2 id="t4"><span class="n">04</span>各モジュールの仕様</h2>
 <h3>磨き上げ（下処理）</h3>
-<p>STFT（1024 点・ホップ 256、Mid と Side）で、周波数ごとのゲインだけを動かします。①周波数方向の上側の包絡線より 6 dB 以上沈んだビンを包絡線へ向けて持ち上げる（最大 6 dB、約 1.5–3 kHz 以上）、②4–16 kHz 帯の速い追従と遅い追従の差でアタックの瞬間を約 1 dB 抑え、余韻と大きい区間を少し持ち上げる、③周りのビンより飛び出たビン・自分の直前より急に大きくなったビンを少し下げ、沈んだビンを少し上げる（因果的）。固定の高域持ち上げは行わず、明るさはトーンの自動設定に任せます。</p>
+<p>STFT（1024 点・ホップ 256、Mid と Side）で、周波数ごとのゲインだけを動かします。①周波数方向の上側の包絡線より 6 dB 以上沈んだビンを包絡線へ向けて持ち上げる（最大 6 dB、約 1.5–3 kHz 以上）、②4–16 kHz 帯の速い追従と遅い追従の差でアタックの瞬間を約 1 dB 抑え、余韻と大きい区間を少し持ち上げる、③周りのビンより飛び出たビン・自分の直前より急に大きくなったビンを少し下げ、沈んだビンを少し上げる（因果的）。固定の高域持ち上げは行わず、明るさはトーンの自動設定に任せます。「かける量」（0〜150 %、既定 100 %）はすべてのゲイン（dB）にかかる倍率です。</p>
+<h3>シャリシャリ取り（下処理）</h3>
+<p>AI 生成音源に多い、鳴り続ける細い音程の線（例：10368 / 12200 / 12400 Hz、周囲より +8〜13 dB）を取ります。32768 点の長い FFT（約 1.3 Hz 間隔）で 7.8〜16.4 kHz のスペクトルを測り、±300 Hz の 85 パーセンタイルをなめらかにした「線」を引きます。線より上に出た所だけを、線まで下げます（最大 24 dB、直線位相 FIR。線と線の間の床はそのまま）。まず曲全体（大きい 30 % のフレーム、余裕 0.3 dB）で、次に 20 秒ごとの窓（余裕 2 dB）で、曲の一部だけで目立つ線も取ります。</p>
+<ul>
+  <li><b>線の高さ</b>（-6〜+6 dB）：線を上下させます。下げるほど深く、上げるほど弱く削ります。</li>
+  <li><b>削る量</b>（0〜100 %、既定 100 %）：削る量の倍率です。</li>
+</ul>
+<h3>後半の低音補正（下処理）</h3>
+<p>30–60 / 60–125 / 125–250 / 250–500 Hz の 4 帯域を、5 秒の窓（1 秒ずつ移動）で測ります。比べる基準は、前半の窓のうち 500 Hz〜4 kHz の音量が ±2 dB 以内の窓です。中域の増えを差し引いても低域帯が 2 dB 以上増えている区間を、増えた分だけ下げます（最大 4 dB、新しい低音の層は 6 dB。カットのみ、ゼロ位相）。曲全体の音量は動かしません。</p>
+<ul>
+  <li><b>補正の強さ</b>（0〜150 %）：100 %（標準）で測ったカット量の 1.5 倍、弱め 65 %、強め 135 %。250–500 Hz（声やギターの胴鳴り）は 1 倍を超えません。どの瞬間も、増えた量より多くは下げないので、前半より低音が少なくなることはありません。</li>
+  <li><b>自動</b>：カット量 × 秒数の合計（重さ）が 250 以上なら ON（100 %）。途中から新しい低音の層が入る曲は、意図した楽器かもしれないので OFF のまま（理由に表示）。それ以外は OFF です。</li>
+</ul>
 <h3>トーン EQ（RBJ バイクアッド）</h3>
 <div class="tw"><table>
   <tr><th>バンド</th><th>種類</th><th>周波数</th><th>Q</th><th>範囲</th></tr>
@@ -97,10 +116,20 @@
   <li>構造：<code>y = x + (g − 1)·BP(x)</code>。中心ゲイン 0 dB のバンドパスを使うので、係数を再計算せずにサンプルごとにゲインを動かせる正確なベルになります。</li>
   <li>検出：バンド信号の L/R 連動ミッド、パワーエンベロープ。</li>
   <li><b>自動校正</b>：スレッショルドは曲ごとに解析で決めます。曲の中で大きい上位 15 % の瞬間に、指定した深さ（dB）だけ効くように合わせます。狭い共振カット（Q 4 以上）は、EQ で同じ帯域を持ち上げている分を深さに足すので、大きい瞬間の正味のカット量が指定値になります。広い帯域の抑えは足しません（大きい瞬間に高域シェルフを打ち消して暗くなるため）。</li>
-  <li>主なバンド（自動）：8 kHz 刺さり・クラッシュ抑え（Q 0.5、1.5〜3 dB、リリース 2 秒。この帯域が大きい上位 15 % はほぼクラッシュシンバルが鳴っている間なので、鳴り続ける間ずっと効きます）、2〜5 kHz の鳴り続ける共振（Q 8）、大きい場面で伸びる高域の刺さり（Q 3）、9.5 kHz シャリシャリ抑え（Q 2）、7 kHz 歯擦音（Q 2、速いアタック）、11 kHz 高域のざらつき抑え（Q 1.5、条件付き）。</li>
+  <li>主なバンド（自動）：低域の出すぎ（大きい瞬間に伸びる低域帯）、8 kHz シンバル抑え（Q 0.5。大きい所のシンバルのピーク（6〜11 kHz）が基準 <span class="m">-19 dB</span> を超えた分、0.5〜3 dB。バラードは最低量なし。リリース 2 秒。この帯域が大きい上位 15 % はほぼクラッシュシンバルが鳴っている間なので、鳴り続ける間ずっと効きます）、2〜5 kHz の鳴り続ける共振（Q 8）、大きい場面で伸びる高域の刺さり（Q 3）、9.5 kHz シャリシャリ抑え（Q 2）、7 kHz 歯擦音（Q 2、速いアタック）、11 kHz 高域のざらつき抑え（Q 1.5、条件付き）、7 kHz 明るすぎる高域を抑える（Q 0.5、最初は 0。仕上がりのマスターの大きい場面の 5 kHz 以上が基準の範囲を超えたときだけ）。</li>
 </ul>
 <h3>ハイハット抑え</h3>
-<p>10 kHz・Q 0.8（おおよそ 7〜14 kHz）の幅広いダイナミックベル。検出は音量ではなく「瞬間的な飛び出し」です。速いエンベロープ（0.2 ms / 5 ms）が、その帯域の平均（15 ms / 120 ms）より 1 dB 以上跳ねた分の 3/4 を、最大 6 dB 下げ、約 300 ms かけて戻します（戻りが速いと一打ごとに高域が凹んで戻り、シュワシュワと聞こえるため）。ハイハットの一打ごとに効き、静かな場面のハイハットも対象です。シンバルの伸びや高域全体の量はほとんど変わりません。ほかのバンドと同じダイナミック EQ の 1 バンド（音量での深さは 0、飛び出し検出だけ）で、CUSTOM の「ハイハット抑え (10k)」で最大量を変えられます。クラッシュ（8 kHz）と 1 つのバンドにまとめると 10 kHz 付近のハイハットを拾いきれないため、別のバンドにしています。</p>
+<p>10 kHz・Q 0.8（おおよそ 7〜14 kHz）の幅広いダイナミックベル。検出は音量ではなく「瞬間的な飛び出し」です。速いエンベロープ（0.2 ms / 5 ms）が、その帯域の平均（15 ms / 120 ms）より 1 dB 以上跳ねた分の 3/4 を、最大 6 dB 下げ、約 300 ms かけて戻します（戻りが速いと一打ごとに高域が凹んで戻り、シュワシュワと聞こえるため）。ハイハットの一打ごとに効き、静かな場面のハイハットも対象です。シンバルの伸びや高域全体の量はほとんど変わりません。ほかのバンドと同じダイナミック EQ の 1 バンド（音量での深さは 0、飛び出し検出だけ）で、CUSTOM の「ハイハット抑え (10k)」で最大量を変えられます。クラッシュ（8 kHz）と 1 つのバンドにまとめると 10 kHz 付近のハイハットを拾いきれないため、別のバンドにしています。自動では、ハイハットの一打（7.5〜13 kHz）のピークが基準 <span class="m">-12 dB</span> を超える曲だけに入れ、最大量は超えた分（1〜6 dB）です。</p>
+<h3>金物の立ち上がり丸め</h3>
+<p>5 kHz の相補分割（合計は常に入力と一致）の高域側で、速いエンベロープ（0.3 ms / 8 ms）がその遅い追従（15 ms / 120 ms）より 3 dB 以上跳ねた一打だけ、跳ねた分の 3/4 を最大「金物の立ち上がり丸め」の dB まで下げ、60 ms で戻します。音量ではなく跳ね方で検出するので、静かな場面のシンバルも対象で、鳴り続ける部分と帯域の音色は変わりません。自動設定は、10 ms ブロックのうち金物の鋭いアタックがある割合で決めます（0.5 % 未満で 0、3 % 以上で 4 dB、その間は比例）。</p>
+<h3>キックを抑える</h3>
+<ul>
+  <li><b>基準</b>：解析で 150 Hz 以下のキックの一打を検出し（速い／遅いエンベロープの差が 3 dB 以上、100 ms に 1 回まで）、上位 10 % から 12 dB 以内の一打のピークの中央値を「ふだんのキック」とします。AUTO の表示は、この基準より 2 dB 以上強い一打の数です。</li>
+  <li><b>処理</b>：150 Hz のローパス側だけを下げます。スレッショルド＝基準 + 3 − 7 × 抑える量 / 100 dB（弱め 30 %＝+0.9 dB、標準 60 %＝−1.2 dB、強め 100 %＝−4 dB）。超えた分の 0.9 倍、最大 6 dB を、0.5 ms でかけて 80 ms で戻します。150 Hz より上と、曲全体の音量は変わりません。</li>
+  <li><b>自動</b>：常に OFF（抑える量 60 % を用意したまま）。ON にするのはユーザーだけです。</li>
+</ul>
+<h3>区間ごとの低域カット</h3>
+<p>低域帯のうち、曲のある区間だけ曲全体の中央値より 2 dB 以上大きくなる所（5 秒窓の 3 つのうち 2 つ、20 秒以上続く）を、その区間だけ（大きくなった量 − 2 dB）下げます（最大 3 dB、一般的な楽曲の下限を下回らない範囲）。前後は 2 秒のクロスフェードでつなぎ、再生と書き出しで同じ時間に働きます。後半の低音補正が ON のときは、同じ帯域・時間の区間カットは外します（二重にかけないため）。</p>
 <h3>パンチ</h3>
 <p>150 Hz の相補分割（low = LP2(x)、high = x − low なので合計は常に入力と一致）。低域側だけで速い／遅いエンベロープの差からアタックと余韻を整形するので、スネアやシンバルは硬くなりません。整形による低域の音量変化は、オフラインで測ったメイクアップで打ち消します。自動設定では、元の音源のキック帯域のピーク／RMS が基準の範囲（<span class="m">8.21〜12.17 dB</span>）を下回るときだけ、不足分に応じてアタックを足し（上限 4、808 は 3、密な音源・ドラムが少ない曲・バラードは 1.5）、余韻を −0.375 倍・低域レベルを 0.25 倍で連動させます。範囲内なら 0 です。上限を超える（キック強め）ときもここでは足さず、仕上がりのマスターで判断します（下の「キックの出すぎ防止」）。</p>
 <h3>グルーコンプ</h3>
@@ -130,6 +159,11 @@
   <tr><td>リズム</td><td>BPM（70–180 に折り返し）、低域のオンセット密度（ドラムの少なさ）</td></tr>
   <tr><td>ベース</td><td>基音の分布（p10 / p50 / p90）と音域の広さ → 808（音程が動く超低域ベース）の判定</td></tr>
   <tr><td>ステレオ</td><td>低域・高域のサイド成分の量</td></tr>
+  <tr><td>高域の線</td><td>8〜16 kHz で鳴り続ける細い音程の線（32768 点 FFT、曲全体と曲の一部）</td></tr>
+  <tr><td>低域の時間変化</td><td>後半で増える低域帯（30–500 Hz の 4 帯域、前半との差）と、区間だけ大きくなる低域帯</td></tr>
+  <tr><td>キック</td><td>150 Hz 以下の一打の位置とピーク、ふだんのキックの基準、キック帯域のピーク／RMS</td></tr>
+  <tr><td>金物</td><td>5 kHz 以上の鋭いアタックの割合、シンバル・ハイハットのピーク</td></tr>
+  <tr><td>曲の終わり</td><td>最後の 0.1 秒の大きさ（急に切れているか）</td></tr>
 </table></div>
 
 <h2 id="t6"><span class="n">06</span>自動設定（処方）</h2>
@@ -140,9 +174,34 @@
   <tr><td>バラード</td><td>クレスト ≥ 15 dB かつセクション差 ≥ 6 dB</td><td>-13 LUFS、半分のテンポでリリース、共振カットは浅め。シンバル・ハイハットは基準を超えたときだけ（最低量なし）、9〜10 kHz は突き出しだけを見る</td></tr>
   <tr><td>密な音源</td><td>クレスト &lt; 12.5 dB</td><td>パンチの上限 1.5、グルーのレシオ 1.5:1</td></tr>
   <tr><td>ドラムが少ない</td><td>低域オンセット &lt; 0.6 / 秒</td><td>パンチ控えめ、低域ベルなし</td></tr>
-  <tr><td>明るい音源</td><td>低域／高域比 &lt; 10 dB</td><td>8k は -1.5 dB のみ、歯擦音処理オフ</td></tr>
+  <tr><td>明るい音源</td><td>低域／高域比 &lt; 10 dB</td><td>歯擦音処理オフ</td></tr>
   <tr><td>とても暗い音源</td><td>低域／高域比 ≥ 15 dB</td><td>高域の持ち上げは最大 +1 dB</td></tr>
 </table></div>
+<h3>下処理とスイッチ類の自動設定</h3>
+<div class="tw"><table>
+  <tr><th>項目</th><th>自動設定</th></tr>
+  <tr><td>磨き上げ</td><td>常に 100 %</td></tr>
+  <tr><td>シャリシャリ取り</td><td>常に ON（線の高さ 0 dB、削る量 100 %）。8〜16 kHz に鳴り続ける線が見つかった曲は、その周波数と突出量を理由に表示し、10 kHz 付近の広いカット（10k 付近の痛さ）は入れません</td></tr>
+  <tr><td>後半の低音補正</td><td>重さ 250 以上で ON（100 %）。途中から新しい低音の層が入る曲は OFF</td></tr>
+  <tr><td>キックを抑える</td><td>常に OFF</td></tr>
+  <tr><td>金物の立ち上がり丸め</td><td>鋭いアタックの割合 0.5〜3 % に比例して 0〜4 dB</td></tr>
+  <tr><td>区間ごとの低域カット</td><td>区間だけ 2 dB 以上大きくなる低域帯があれば、その区間だけ最大 3 dB</td></tr>
+  <tr><td>終わりの余韻</td><td>最後の 0.1 秒が曲全体より 12 dB 以内で切れている曲だけ 1.5 秒</td></tr>
+</table></div>
+<h3>自動設定の手順</h3>
+<p>解析から最初の設定を作り、ラウドネスを曲全体で正確に解いたあと、仕上がりのマスターを測って直す確認を 10 回行います（画面には「自動設定 1/11」のように表示）。設定が変わった確認のあとは、ラウドネスを抜粋で解き直してから次へ進みます。</p>
+<ol>
+  <li>下処理（シャリシャリ取りなど）と、音量を目標に合わせる</li>
+  <li>空気感（16k 以上）の出すぎ（9〜10 kHz、10.5〜12.5 kHz、シンバル、ハイハット）</li>
+  <li>高域の暗さ</li>
+  <li>高域の明るさ</li>
+  <li>低域のふくらみ</li>
+  <li>キックの出すぎ</li>
+  <li>高域の抑え（抑えのバンドを見直す）</li>
+  <li>シャリシャリした線（8〜16k）</li>
+  <li>10k 付近の痛さ（線が見つからなかった曲だけ）</li>
+  <li>高域の持ち上げすぎ（仕上がりのマスターで、2 回）</li>
+</ol>
 <h3>高域の合わせ込み（一般的な楽曲の目安）</h3>
 <ol>
   <li><b>5 kHz 以上</b>：なだらかな高域シェルフを二分探索で決め、大きい場面の 5 kHz 以上の比率を一般的な楽曲の中央値 <span class="m">-16.9 dB</span> に合わせます（持ち上げは最大 +4 dB）。そのあと、共振・シンバル・シャリシャリなどの抑えをすべて入れたマスターで同じ比率を測り直し、目標に届かなければ足りない分だけシェルフを上げて（最大 +2.5 dB、上げる方向のみ）ラウドネスを合わせ直します。削りすぎた高域を戻すと声の輪郭が出ます。シェルフを上げると 12 kHz 以上に元の音源のシュワシュワ（圧縮の揺れ）まで持ち上がるため、大きい場面の 12 kHz 以上が元の音源を超える分は 12 kHz シェルフで戻します（最大 -4 dB、音源より 0.5 dB 下を狙う）。バラードと暗い音源は対象外です。</li>
@@ -154,7 +213,7 @@
     </ul>
     バラードととても暗い音源は対象外です。</li>
   <li><b>10.5〜12.5 kHz</b>：同じマスターの大きい場面（100 ms ブロックの上位 15 %）で、この帯域の p95 と中央値の差を測ります。一般的な楽曲の目安 <span class="m">4.3 dB</span> を超えたら、11.3 kHz（Q 1.5）を大きい瞬間だけ超過分の 6 倍（1.5〜4 dB）抑えます。バラードも同じ基準で見ます。</li>
-  <li><b>ハイハット抑え</b>：バラード以外は常にオン（最大 6 dB）。上の 2 つの測定はハイハット抑えなしのマスターで行い、そのあとで、11 kHz のバンドより後ろに加えます。最後にもう一度ラウドネスを解きます。</li>
+  <li><b>ハイハット抑え</b>：ハイハットの一打が基準を超える曲だけ（最大 6 dB、バラードも同じ基準）。上の 2 つの測定はハイハット抑えなしのマスターで行い、そのあとで、11 kHz のバンドより後ろに加えます。最後にもう一度ラウドネスを解きます。</li>
   <li><b>暗めの曲を暗くしすぎない</b>：バラードと とても暗い曲は高域を持ち上げませんが、大きい場面の 5 kHz 以上が元の音源より 3 dB 以上暗くなったときだけ、音源の 1.5 dB 下まで高域シェルフを戻します。また、5 kHz 以上やエア（12 kHz 以上）が基準の範囲の下限（P10）を下回ったときは、下限まで戻します。</li>
   <li><b>キックの出すぎ防止</b>：マスターの低域（150 Hz 以下）のピーク／RMS（0.4 秒ブロックの大きい半分の中央値）が元の音源を 0.2 dB 超えたら、パンチを超過分の 2 倍だけ下げ、1 dB 超えたらタイトさも 0.5 戻します。さらにマスターのキック帯域が基準の範囲の上限（<span class="m">12.17 dB</span>）を 0.2 dB 超えたままなら、超過分 ÷ 0.09（負のアタック 1 dB でクレストが約 0.09 dB 下がると実測）だけアタックをマイナスにして抑えます（最大 −4）。そのあとラウドネスを解き直します。</li>
   <li><b>こもりの補正</b>：大きい場面の 125〜500 Hz と 1〜4 kHz のエネルギー比が基準の範囲の上限（<span class="m">+8.1 dB</span>、35 曲の P90）を 0.3 dB 以上超えたら、125–250 / 250–500 Hz のうち出ている方の中心で、こもりベルを超過分だけ下げます（最大 −2 dB。同じ帯域に広帯域カットがあればその分を差し引く）。</li>
@@ -201,7 +260,7 @@
 <header class="hero">
   <div class="kick">AETHERMASTER 5 · TECHNICAL SPECIFICATION</div>
   <h1>Technical Specification</h1>
-  <p>As of engine <span class="m">2026-09-28.4</span>. Figures are defaults or auto-prescription values.</p>
+  <p>As of engine <span class="m">2026-12-05.1</span>. Figures are defaults or auto-prescription values.</p>
 </header>
 
 <h2><span class="n">01</span>Overview</h2>
@@ -231,15 +290,22 @@
    └─ AudioWorklet             realtime playback: the same MasterChain + LiveMeter</pre>
 
 <h2><span class="n">03</span>Signal chain</h2>
-<pre>(once, on the source) polish → tone-line cleaner → late low-end control
- input trim (to -14 LUFS) → HPF (4th-order Butterworth) → tone EQ → manual EQ ×4
- → dynamic EQ (up to 10 bands, loud moments only) → punch (&lt;150 Hz transients)
- → glue compressor → colour (saturation) → space (FDN) → stereo (mono lows, width, M/S presence)
- → true-peak limiter (drive solved by the loudness lock)</pre>
+<pre>(once, on the source; recomputed only when its settings change)
+ polish → tone-line cleaner (smooth line over 8–16 kHz) → late low-end control
+
+(the MasterChain shared by playback and export)
+ input trim (to -14 LUFS) → HPF (4th-order Butterworth) → tone EQ (incl. 12 kHz guard) → manual EQ ×4
+ → section low-band cuts (time-automated) → dynamic EQ (up to 10 bands, loud moments only)
+ → cymbal attack softening (&gt;5 kHz) → kick control (&lt;150 Hz, off by default)
+ → punch (&lt;150 Hz transients) → glue compressor → colour (saturation) → space (FDN)
+ → stereo (mono lows, width, M/S presence) → true-peak limiter (drive solved by the loudness lock)</pre>
+<p>Every module can be bypassed. Tone off also bypasses the section cuts; dynamic EQ off also bypasses the cymbal attack softening. The three pre-passes run on the source and are cached (the last two settings are kept, so on/off and undo are instant).</p>
 
 <h2><span class="n">04</span>Modules</h2>
 <ul>
-  <li><b>Polish</b> (source pre-pass): STFT 1024 / hop 256 on Mid and Side, per-bin gains only: (1) bins sunk over 6 dB under the upper envelope across frequency are lifted toward it (max 6 dB, above ~1.5–3 kHz); (2) fast vs slow followers of the 4–16 kHz band pull each hit down about 1 dB and lift the tail and louder passages a little; (3) a bin standing above its neighbours or jumping above its own recent level is taken down a little, a sunk one lifted (causal). No static high lift: brightness is left to the tone auto pass.</li>
+  <li><b>Polish</b> (source pre-pass): STFT 1024 / hop 256 on Mid and Side, per-bin gains only: (1) bins sunk over 6 dB under the upper envelope across frequency are lifted toward it (max 6 dB, above ~1.5–3 kHz); (2) fast vs slow followers of the 4–16 kHz band pull each hit down about 1 dB and lift the tail and louder passages a little; (3) a bin standing above its neighbours or jumping above its own recent level is taken down a little, a sunk one lifted (causal). No static high lift: brightness is left to the tone auto pass. The amount (0–150 %, default 100 %) scales every gain in dB.</li>
+  <li><b>Tone-line cleaner</b> (source pre-pass): removes the steady, thin codec tones of AI-generated audio (e.g. 10368 / 12200 / 12400 Hz, +8–13 dB over their surroundings). A 32768-point FFT (~1.3 Hz bins) over 7.8–16.4 kHz; the line is the smoothed 85th percentile over ±300 Hz plus a margin. Only what stands above the line is taken down to it (at most 24 dB, linear-phase FIR; the floor between tones is untouched), first over the whole song (loudest 30 % of frames, 0.3 dB margin), then in 20 s windows (2 dB margin) for tones that stand out in part of the song. Line height (−6 to +6 dB) moves the line; amount (0–100 %, default 100 %) scales the cut.</li>
+  <li><b>Late low-end control</b> (source pre-pass): four bands (30–60 / 60–125 / 125–250 / 250–500 Hz) in 5 s windows (1 s hop), each compared with first-half windows whose 500 Hz–4 kHz level is within ±2 dB. Where a band has grown 2 dB or more beyond what the mids grew, it is taken down by that much (at most 4 dB, 6 dB for a new low layer; cut only, zero phase). Level is never ridden. Amount (0–150 %): 100 % (Standard) = 1.5× the measured cut, Light 65 %, Strong 135 %; 250–500 Hz (voice / guitar body) never above 1×, and no moment is cut more than it grew. Auto: on (100 %) when the total cut × seconds is 250 or more, except when a new low layer enters mid-song (may be intended).</li>
   <li><b>Tone EQ</b> (RBJ biquads):
     <ul>
       <li>low shelf, 40–250 Hz (auto 48 / 90 / 100 / 200 Hz), ±6 dB;</li>
@@ -258,7 +324,16 @@
       <li>For narrow resonance bells (Q ≥ 4), static EQ boosts at the same frequency are added to the depth. Broad bands don't do this, so they don't cancel the high shelf on loud moments.</li>
     </ul>
   </li>
-  <li><b>Hi-hat tamer</b>: a wide dynamic bell at 10 kHz, Q 0.8 (about 7–14 kHz), keyed on jumps rather than level: when a fast envelope (0.2 / 5 ms) rises more than 1 dB over the band's own average (15 / 120 ms), 3/4 of the jump is taken off, at most 6 dB, released over about 300 ms (a fast release dipped the top on every hit, heard as a swishy top). It acts on every hit, quiet hats included; cymbal ring and the overall top end are barely touched. It is an ordinary dynamic EQ band (level depth 0, jump detector only), so CUSTOM shows it as "Hi-hat control (10k)" with its maximum as the slider. It stays separate from the 8 kHz crash band: one band for both missed the hats around 10 kHz.</li>
+  <li><b>Hi-hat tamer</b>: a wide dynamic bell at 10 kHz, Q 0.8 (about 7–14 kHz), keyed on jumps rather than level: when a fast envelope (0.2 / 5 ms) rises more than 1 dB over the band's own average (15 / 120 ms), 3/4 of the jump is taken off, at most 6 dB, released over about 300 ms (a fast release dipped the top on every hit, heard as a swishy top). It acts on every hit, quiet hats included; cymbal ring and the overall top end are barely touched. It is an ordinary dynamic EQ band (level depth 0, jump detector only), so CUSTOM shows it as "Hi-hat control (10k)" with its maximum as the slider. It stays separate from the 8 kHz crash band: one band for both missed the hats around 10 kHz. Auto: only when the hi-hat hits (7.5–13 kHz) peak over the −12 dB reference, with the excess (1–6 dB) as the maximum.</li>
+  <li><b>Cymbal attack softening</b>: a complementary split at 5 kHz; on the high side, when a fast envelope (0.3 / 8 ms) jumps more than 3 dB over its slow follower (15 / 120 ms), 3/4 of the jump is taken off, up to the set dB, released in 60 ms. Keyed on jumps, so quiet cymbals are caught too; ringing and the band's tone are left alone. Auto: by the share of 10 ms blocks with sharp cymbal attacks (under 0.5 % → 0, 3 % and over → 4 dB, linear between).</li>
+  <li><b>Kick control</b>:
+    <ul>
+      <li>Reference: the analysis finds the kick hits below 150 Hz (fast vs slow envelope jump of 3 dB or more, at most one per 100 ms); the median peak of the hits within 12 dB of the top 10 % is the song's usual kick. AUTO shows the hits 2 dB or more above it.</li>
+      <li>Processing: only the 150 Hz low-pass side is reduced. Threshold = reference + 3 − 7 × amount / 100 dB (Light 30 % = +0.9, Standard 60 % = −1.2, Strong 100 % = −4 dB); 0.9× of the excess, at most 6 dB, 0.5 ms attack, 80 ms release. Above 150 Hz and the overall level are unchanged.</li>
+      <li>Auto: always off (60 % ready); only the user switches it on.</li>
+    </ul>
+  </li>
+  <li><b>Section low-band cuts</b>: a low band that is 2 dB or more over the song's own median in part of the song (2 of 3 neighbouring 5 s windows, for 20 s or more) is cut there by (rise − 2 dB), at most 3 dB and never under the typical minimum, with 2 s crossfades, in playback and export alike. When late low-end control is on, section cuts that overlap its moves (band and time) are dropped, so the two never stack.</li>
   <li><b>Punch</b>: a complementary split at 150 Hz, with transient shaping on the low band only and a measured makeup. Auto: only when the source kick band peak/RMS is under the reference range (8.21–12.17 dB), by the shortfall (cap 4; 808 3; dense, sparse drums and ballads 1.5), with tails at −0.375× and low level at 0.25× of it. In range: 0. Over the top (strong kick): nothing here; the finished master decides (see Kick guard).</li>
   <li><b>Glue</b>: a feed-forward, linked compressor.
     <ul>
@@ -296,6 +371,11 @@
   <li><b>Rhythm</b>: BPM, folded into 70–180, and low-band onset rate.</li>
   <li><b>Bass</b>: the f0 distribution, used to detect 808s.</li>
   <li><b>Stereo</b>: side energy in the lows and highs.</li>
+  <li><b>Top-end tone lines</b>: steady thin tones over 8–16 kHz (32768-point FFT, whole song and parts of it).</li>
+  <li><b>Lows over time</b>: low bands that grow in the second half (four bands, 30–500 Hz, against the first half) and low bands that rise in one section.</li>
+  <li><b>Kick</b>: kick hits below 150 Hz (time and peak), the song's usual kick, and the kick-band peak/RMS.</li>
+  <li><b>Cymbals</b>: the share of sharp attacks above 5 kHz, cymbal and hi-hat peaks.</li>
+  <li><b>Ending</b>: the level of the last 0.1 s (an abrupt cut-off or not).</li>
 </ul>
 
 <h2><span class="n">06</span>Auto prescription</h2>
@@ -306,10 +386,22 @@
       <li>808 → -10 LUFS, HPF 25 Hz;</li>
       <li>ballad (crest ≥ 15 dB, section spread ≥ 6 dB) → -13 LUFS, half-tempo releases, cymbal / hi-hat control only on measured excess (no floor), 9–10 kHz judged on spikes only;</li>
       <li>dense source (crest &lt; 12.5 dB) → punch capped at 1.5, glue 1.5:1;</li><li>space: not added automatically (no measurement shows a shortfall; a light room barely changes anything measurable).</li>
-      <li>bright source → lighter high control;</li>
+      <li>bright source (low/high ratio &lt; 10 dB) → no sibilance band;</li>
       <li>very dark source → treble lift of +1 dB at most.</li>
     </ul>
   </li>
+  <li><b>Pre-passes and switches</b>:
+    <ul>
+      <li>polish: always 100 %;</li>
+      <li>tone-line cleaner: always on (line 0 dB, amount 100 %); found tones are listed in the reasons, and then the broad 10 kHz harshness bell is not added;</li>
+      <li>late low-end control: on (100 %) at a total of 250 or more, off when a new low layer enters;</li>
+      <li>kick control: always off;</li>
+      <li>cymbal attack softening: 0–4 dB by the share of sharp attacks (0.5–3 %);</li>
+      <li>section low-band cuts: up to 3 dB where a low band rises 2 dB or more in one section;</li>
+      <li>end tail: 1.5 s only when the last 0.1 s is within 12 dB of the song.</li>
+    </ul>
+  </li>
+  <li><b>Auto pass steps</b> (shown as "Auto 1/11" and so on): the first settings and an exact whole-song loudness solve, then ten checks on the finished master, each followed by a quick re-solve when it changed something: air (16k+) excess (9–10 kHz, 10.5–12.5 kHz, cymbals, hi-hats), too-dark highs, too-bright highs, low-end bloom, kick excess, high-band bells, shrill tone lines (8–16k), 10k harshness (only when no lines were found), and high lift on the finished master (twice).</li>
   <li><b>Treble above 5 kHz</b>: the broad high shelf is solved so the loud-part share above 5 kHz hits the typical median of -16.9 dB. After every loud-only bell is in place, the master is measured again; if it falls short, the shelf is raised by the missing amount (at most +2.5 dB, raise only) and the loudness re-locked, which brings back the outline of the voice. Raising the shelf also lifts the source's codec swirl above 12 kHz, so whatever the loud-part level above 12 kHz exceeds the source by is taken back with a 12 kHz shelf (at most -4 dB, aiming 0.5 dB under the source). Ballads and very dark sources are skipped.</li>
   <li><b>9–10 kHz</b>:
     <ul>
@@ -326,7 +418,8 @@
   <li><b>Shelf corners</b>: not fixed; they follow where the source departs from the typical median. The high shelf starts at the lowest of 2–4k / 4–8k / 8–16k Hz in the unbroken run of short bands from the top (only 8–16k short → 8 kHz, 4–16k → 5 kHz, 2–16k → 3 kHz, top not short → 4.3 kHz). The low shelf covers up to the highest of 20–60 / 60–125 / 125–250 Hz whose deviation in the direction being fixed is at least half the largest (48 / 100 / 200 Hz, otherwise 90 Hz). The 16 kHz air and 12 kHz guard shelves stay fixed: those bands have a set job.</li>
   <li><b>Too much low end</b>: the finished master's whole-song low/high ratio (20–250 Hz over 4–16 kHz) is measured again. If it is 0.3 dB or more over the reference range top (13.85 dB, P90 of 22 songs without hip-hop, ballads and city pop; ballads 19.96 dB) and the source's lows themselves are above the typical median, the low shelf goes down by the excess (at most −2 dB). A song that is only short of highs is left to the high shelf. 808 / pitched sub bass is skipped. Then the loudness is solved again.</li>
   <li><b>Hi-hat tamer</b>: on when hits stick out over the reference (up to 6 dB, ballads included). The two measurements above are made without it; it is added afterwards, after the 11 kHz bell, and the loudness is solved again.</li>
-  <li><b>8 kHz bell</b>: 3 dB (1.5 dB for bright sources), 2 s release. The band's loudest 15 % is mostly crash cymbal ring, so it holds while the crash rings.</li>
+  <li><b>8 kHz bell (cymbal control)</b>: by how far the loud-part cymbal peaks (6–11 kHz) exceed the −19 dB reference, 0.5–3 dB (no floor for ballads), 2 s release. The band's loudest 15 % is mostly crash cymbal ring, so it holds while the crash rings.</li>
+  <li><b>7 kHz bell (over-bright highs)</b>: a broad loud-only bell (Q 0.5), off at first; set by the finished master's loud-part share above 5 kHz when it is over the reference range.</li>
   <li><b>Resonances</b>: persistent peaks ≥ +4 dB over their neighbourhood are cut narrowly (Q 8) on loud moments only, by the excess (prominence − 2.5 dB, 1–4 dB); peaks within 1/12 octave of each other share one cut. Deeper cuts took the gloss off the vocal, so only the excess is cut. Shallower for ballads (max 1.5 dB).</li>
 </ul>
 

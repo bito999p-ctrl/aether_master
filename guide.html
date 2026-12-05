@@ -43,7 +43,7 @@
 <h2 id="j1"><span class="n">01</span>AetherMaster 5 とは</h2>
 <p>AetherMaster 5 は、完成した 2 ミックス（ステレオの曲ファイル）を配信・共有できる音量と質感に仕上げるマスタリングツールです。</p>
 <ul>
-  <li><b>自動で解析して設定</b>：音量、低域と高域のバランス、ダイナミクス、テンポ、ベースの種類、鳴り続ける共振、大きい場面での刺さりを測ります。その結果から、各処理の設定と「なぜそう設定したか」の理由を作ります。</li>
+  <li><b>自動で解析して設定</b>：音量、低域と高域のバランス、ダイナミクス、テンポ、ベースの種類、鳴り続ける共振、大きい場面での刺さり、高域の細い音程の線、後半で増える低音、キックの強さを測ります。その結果から、各処理の設定と「なぜそう設定したか」の理由を作ります。</li>
   <li><b>一般的な楽曲を目安にする</b>：高域の量（5 kHz 以上と 9〜10 kHz）や共振の目立ち方は、一般的な楽曲のマスターで見られる範囲に合わせます。</li>
   <li><b>すべてブラウザの中で処理</b>：曲はサーバーに送られません。</li>
   <li><b>2 つのモード</b>：ジャンルと「好み」をタップするだけの <b>AUTO</b>、全パラメータを自分で動かせる <b>CUSTOM</b>。</li>
@@ -51,7 +51,7 @@
 
 <h2 id="j2"><span class="n">02</span>はじめかた（3 ステップ）</h2>
 <ol class="steps">
-  <li><b>曲を読み込む</b> — ページに曲をドラッグ＆ドロップするか「ファイルを選ぶ」を押します。WAV / MP3 / FLAC / M4A / AAC / OGG / Opus / AIFF に対応します。解析と自動設定には、曲の長さに応じて数秒〜数十秒かかります。</li>
+  <li><b>曲を読み込む</b> — ページに曲をドラッグ＆ドロップするか「ファイルを選ぶ」（上部バーの「開く」）を押します。WAV / MP3 / FLAC / M4A / AAC / OGG / Opus / AIFF に対応します。解析と自動設定には、曲の長さに応じて数秒〜数十秒かかります。進み具合は上部のステータスと画面左下に表示されます。</li>
   <li><b>聴いて比べる</b> — <kbd>Space</kbd> で再生し、<kbd>B</kbd>（または「マスター／原音」ボタン）で加工前と切り替えます。気になる所があれば AUTO モードでジャンルや好みを選びます。</li>
   <li><b>書き出す</b> — 右上の「書き出し」から、サンプルレート（44.1 / 48 kHz）と形式（WAV 16bit / WAV 24bit / MP3 320kbps）を選びます。</li>
 </ol>
@@ -60,10 +60,13 @@
 <h2 id="j3"><span class="n">03</span>画面の見かた</h2>
 <h3>上部バー</h3>
 <ul>
-  <li><b>ステータス</b>：解析や書き出しの進み具合を表示します。</li>
+  <li><b>EN／日本語</b>：画面の言語を切り替えます（このガイドと共通の設定です）。<b>AetherPlayer</b> は別のプレイヤーページへのリンクです。</li>
+  <li><b>ステータス</b>：解析や書き出しの進み具合を表示します。処理中は画面左下にも進み具合が出ます。</li>
+  <li><b>開く</b>：別の曲を読み込みます。</li>
   <li><b>プリセット</b>：設定の保存・読込と、好みの学習（<a href="#j7">07</a>）。</li>
   <li><b>書き出し</b>：完成した音を保存します（<a href="#j8">08</a>）。</li>
 </ul>
+<p>曲を読み込む前の画面には、使っているエンジンのバージョン（例：<span class="m">エンジン 2026-12-05.1</span>）と、以前のバージョン（AetherMaster Classic）へのリンクがあります。</p>
 <h3>再生バー</h3>
 <ul>
   <li><b>再生／停止</b>と<b>再生位置</b>のスライダー。</li>
@@ -79,8 +82,25 @@
 </ul>
 
 <h2 id="j4"><span class="n">04</span>AUTO モード（おまかせで仕上げる）</h2>
-<p>読み込み直後は、自動設定がかかった状態で始まります。そこから次の 3 つで好みに寄せます。</p>
-<h3>ジャンル</h3>
+<p>読み込み直後は、自動設定がかかった状態で始まります。画面は上から「この曲へのおすすめ」「後半の低音補正」「キックを抑える」「ジャンルに寄せる」「もっと好みに寄せる」の順に並びます。ジャンルと好みの欄は、見出しを押すと開閉できます。</p>
+<h3>おすすめ</h3>
+<p>解析結果から「この曲はこうすると良さそう」という候補を、理由と一緒に表示します（カーソルを乗せると理由が出ます）。タップすると 1 段かかります。A/B で聴き比べて、好みでなければ「↶ 元に戻す」で戻せます。候補がないときは「自動設定でバランスは取れています」と表示されます。</p>
+<h3>後半の低音補正</h3>
+<p>1 行に、この曲の判定（「この曲は不要そう」「少し増えています」「後半で低音だけ増えています」「途中から新しい低音あり」）が出ます。行を押すと開きます。</p>
+<ul>
+  <li><b>弱め・標準・強め</b>：補正の強さを選びます。選ぶと同時に ON になります。</li>
+  <li><b>ON／OFF スイッチ</b>：補正あり・なしを聴き比べます。後半で低音だけがはっきり大きくなる曲は、最初から ON（標準）です。途中から新しい低音の楽器が入る曲は、意図した音かもしれないので OFF のままです。</li>
+  <li><b>▼ グラフと細かい調整</b>：前半と比べて低音がどれだけ増えたか（帯域・時間・補正前 → 補正後の dB）と、時間ごとの周波数の強さのマップ（「元」「ON のとき」「削った量」を切り替え、点線より右が後半）を表示します。「細かく調整する」で補正の強さを 0〜150 % で動かせます。</li>
+</ul>
+<p>曲全体の音量は調整しません。増えた低音だけを下げます。</p>
+<h3>キックを抑える</h3>
+<p>1 行に、ふだんのキックより 2 dB 以上強い一発の回数と、その位置（例：<span class="m">強い一発が 50 回（0:21 など）</span>）が出ます。行を押すと開きます。</p>
+<ul>
+  <li><b>弱め・標準・強め</b>：抑える強さを選びます。選ぶと同時に ON になります。弱めは飛び出した一発だけ、強めはふだんのキックにも少しかかります。</li>
+  <li><b>ON／OFF スイッチ</b>：最初は OFF で、自動では ON になりません（強いキックは意図した音かもしれないため）。</li>
+  <li><b>抑える量</b>：0〜100 % のスライダーで細かく決められます（弱め 30 %、標準 60 %、強め 100 %）。</li>
+</ul>
+<h3>ジャンルに寄せる</h3>
 <p>13 のジャンルから選ぶと、そのジャンルらしい音量、低域と高域のバランス、ステレオ幅に寄せます。★ の付いたものが、解析から推定したジャンルです。寄せる量は曲に合わせて決まり、すでにジャンルの目安に近い曲はあまり動きません。低域と高域のバランスの目安は、ジャンルごとに測った基準の範囲から決めています。</p>
 <div class="tw"><table>
   <tr><th>ジャンル</th><th>方向</th><th>こんな時に</th><th>目標</th></tr>
@@ -98,40 +118,42 @@
   <tr><td>アコースティック / ジャズ</td><td>加工感を抑えて自然に</td><td>音がきつい・作り物っぽい</td><td class="m">-14.0 LUFS</td></tr>
   <tr><td>Lo-fi / チル</td><td>高域を丸く、温かく</td><td>シャリシャリして耳が痛い</td><td class="m">-12.0 LUFS</td></tr>
 </table></div>
-<p>抑揚がとても大きい曲は、音圧の高いジャンルを選んでも -11 LUFS までに留めます（潰れ防止）。</p>
-<h3>おすすめ</h3>
-<p>解析結果から「この曲はこうすると良さそう」という候補を、理由と一緒に表示します。タップすると 1 段かかります。A/B で聴き比べて、好みでなければ「↶ 元に戻す」で戻せます。</p>
-<h3>好み（スパイス）</h3>
+<p>ボタンにカーソルを合わせると、そのジャンルの方向・こんな時に・目標 LUFS が下に出ます。選んだジャンルをもう一度押すと外れます（自動設定と好みの調整はそのまま残ります）。抑揚がとても大きい曲は、音圧の高いジャンルを選んでも -11 LUFS までに留めます（潰れ防止）。</p>
+<h3>もっと好みに寄せる（スパイス）</h3>
 <ul>
-  <li><b>方向の軸</b>（左 ◀ ｜ 右 ▶）：「落ち着いた音に ⇔ 明るく・抜けよく」「オケになじませる ⇔ 前に出す」「すっきり締める ⇔ 太く・重く」「やわらかく ⇔ パンチを出す」「自然に・つぶさない ⇔ 音圧・迫力を上げる」「真ん中にまとめる ⇔ 左右に広く」「近く・生々しく ⇔ 奥行きを出す」「丸く ⇔ シャープに」「クリーンに ⇔ アナログの温かみ」。片側に最大 3 段階まで動かせ、反対側をタップすると 1 段ずつ戻ります。</li>
+  <li><b>好みの方向</b>（左 ◀ ｜ 右 ▶）：明るさ「落ち着いた音に ⇔ 明るく・抜けよく」、ボーカル「オケになじませる ⇔ 前に出す」、低音「すっきり締める ⇔ 太く・重く」、ドラムのアタック「やわらかく ⇔ パンチを出す」、音圧「自然に・つぶさない ⇔ 音圧・迫力を上げる」、広がり「真ん中にまとめる ⇔ 左右に広く」、空間「近く・生々しく ⇔ 奥行きを出す」、丸さ「丸く ⇔ シャープに」、質感「クリーンに ⇔ アナログの温かみ」の 9 軸。片側に最大 3 段階まで動かせ、反対側をタップすると 1 段ずつ戻ります。「0 に戻す」でその軸だけ元に戻ります。</li>
   <li><b>気になる所を直す</b>：「耳に痛い・刺さる」「こもり・にごりを取る」「シャリシャリ・ザラつきを抑える」。タップするたびに 弱 → 中 → 強 になり、× で解除します。</li>
+  <li>★ の付いたボタンは、おすすめと同じ候補です。ボタンの下の小さい文字は「こんな時に押す」の目安です。</li>
 </ul>
 <p>1 回のタップで、関係する複数のスライダーが曲の解析結果に合わせた量だけ動きます。何が変わったかは画面下に表示されます。<b>↶ 元に戻す</b>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）で 1 つずつ戻せます。<b>↺ リセット</b>を押すと、すべて解析直後の自動設定に戻ります。</p>
 
 <h2 id="j5"><span class="n">05</span>CUSTOM モード（すべて自分で追い込む）</h2>
 <h3>解析結果と自動設定の理由</h3>
-<p>一番上の欄を開くと、この曲の診断（音量、クレスト、低域／高域比、BPM、共振など）と、各設定を選んだ理由が読めます。</p>
+<p>一番上の「この曲の解析結果と、自動設定の理由」を開くと、この曲の診断（音量、クレスト、低域／高域比、BPM、共振など）と、各設定を選んだ理由が読めます。</p>
 <h3>モジュール</h3>
+<p>画面に並ぶ順に説明します。</p>
 <div class="tw"><table>
   <tr><th>モジュール</th><th>主なつまみ</th><th>役割</th></tr>
-  <tr><td>トーン</td><td>ローカット、低域シェルフ（周波数・量）、低域ベル、こもり、高域シェルフ（周波数・量）、エア (16k)。シェルフの周波数は自動で曲ごとに決まります</td><td>曲全体の音色バランス</td></tr>
+  <tr><td>ダイナミック EQ</td><td>各バンドの深さ（バンドは曲ごとに自動で入ります）</td><td>大きい瞬間だけ働くカット。例：低域の出すぎ（125–250 Hz など）、シンバル抑え (8k)、鳴り続ける共振、シャリシャリ抑え (9.5k)、歯擦音、明るすぎる高域を抑える (7k)、ハイハット抑え (10k)。赤いバーが、いま効いている量です。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で抑えます（入るのはハイハットが基準より飛び出している曲だけ）</td></tr>
+  <tr><td>トーン</td><td>ローカット、低域シェルフ（周波数・量）、低域ベル（周波数・量）、こもり（周波数・量）、低中域のもたつき (160)、丸い輪郭 (1.3k)、とがり (3.8k)、高域シェルフ（周波数・量）、エア (16k)。シェルフの周波数は自動で曲ごとに決まります</td><td>曲全体の音色バランス（常にかかる EQ）</td></tr>
   <tr><td>手動 EQ</td><td>4 バンド（周波数・増減・幅 Q）</td><td>特定の帯域を削る・足す。EQ グラフ上で点をドラッグ（周波数・増減）、ホイールで幅、ダブルクリックでフラット</td></tr>
-  <tr><td>磨き上げ</td><td>かける量</td><td>配信・AI 生成音源の高域にある、細かいざらつき（チリチリ・シュワシュワ）を周波数ごとにならして、なめらかにします（出っ張りを削り、へこみを埋める。形はそのまま）。音の明るさそのものは変えません。計算し直すので反映に十数秒かかります</td></tr>
-  <tr><td>シャリシャリ取り</td><td>線の高さ、削る量</td><td>8〜16 kHz になめらかな線を引き、そこから飛び出た所だけを線まで削ります（AI 音源に多い、鳴り続ける細い高音）。線を下げるほど深く、上げるほど弱く削ります。計算し直すので反映に十数秒かかります</td></tr>
-  <tr><td>後半の低音補正</td><td>補正の強さ（弱め・標準・強め）</td><td>前半と比べて、後半で低音だけが大きくなる曲を見つけ、増えた分だけを下げます（音量は調整しません）。はっきりした曲だけ自動で ON になり、途中から新しい低音の楽器が入る曲は、意図した音かもしれないので OFF のままです。スイッチの ON / OFF で聴き比べられます</td></tr>
-  <tr><td>キックを抑える</td><td>抑える強さ（弱め・標準・強め）</td><td>その曲のふだんのキックより飛び出した一発だけを、150 Hz より下で下げます（最大 6 dB）。強めるほど、ふだんのキックにも少しかかります。曲全体の音量は同じです。強いキックは意図した音かもしれないので、最初は OFF で、自動では ON になりません。立ち上がりの速いベースなどに反応することもあります。</td></tr>
-  <tr><td>ダイナミック EQ</td><td>各バンドの深さ</td><td>大きい瞬間だけ働くカット（8k の刺さり・クラッシュ、共振、9.5k のシャリシャリ、歯擦音など）。ハイハットの一打ごとの刺さりは「ハイハット抑え (10k)」で自動的に抑えます（バラード以外）</td></tr>
-  <tr><td>パンチ</td><td>アタック（低域）、余韻の締め、低域レベル</td><td>150 Hz 以下だけのトランジェント調整。キックを前に出します（マイナスで抑えます。自動ではキックが基準の範囲より強いときだけ）</td></tr>
-  <tr><td>グルー</td><td>かかり量（大きい所で抑える dB）、レシオ、アタック、リリース 2 種</td><td>全体をなじませるゆるいコンプ</td></tr>
-  <tr><td>カラー／空間</td><td>テープ倍音、空間の量・長さ、プリディレイ</td><td>倍音の厚みとごく薄い響き</td></tr>
+  <tr><td>磨き上げ</td><td>かける量（0〜150 %、最初は 100 %）</td><td>配信・AI 生成音源の高域にある、細かいざらつき（チリチリ・シュワシュワ）を周波数ごとにならして、なめらかにします（出っ張りを削り、へこみを埋める。形はそのまま）。音の明るさそのものは変えません。計算し直すので反映に十数秒かかります</td></tr>
+  <tr><td>シャリシャリ取り</td><td>線の高さ（-6〜+6 dB、低い＝深く）、削る量（0〜100 %）</td><td>8〜16 kHz になめらかな線を引き、そこから飛び出た所だけを線まで削ります（AI 音源に多い、鳴り続ける細い高音）。線を下げるほど深く、上げるほど弱く削ります。計算し直すので反映に十数秒かかります</td></tr>
+  <tr><td>後半の低音補正</td><td>弱め・標準・強め、補正の強さ（0〜150 %）</td><td>前半と比べて、後半で低音だけが大きくなる曲を見つけ、増えた分だけを下げます（音量は調整しません）。はっきりした曲だけ自動で ON になり、途中から新しい低音の楽器が入る曲は、意図した音かもしれないので OFF のままです。スイッチの ON / OFF で聴き比べられます。判定・グラフは AUTO と同じです（<a href="#j4">04</a>）</td></tr>
+  <tr><td>キックを抑える</td><td>弱め・標準・強め、抑える量（0〜100 %）</td><td>その曲のふだんのキックより飛び出した一発だけを、150 Hz より下で下げます（最大 6 dB）。強めるほど、ふだんのキックにも少しかかります。曲全体の音量は同じです。強いキックは意図した音かもしれないので、最初は OFF で、自動では ON になりません。立ち上がりの速いベースなどに反応することもあります。GR は、いま下げている量です</td></tr>
+  <tr><td>パンチ</td><td>アタック（低域）、余韻の締め、低域レベル、金物の立ち上がり丸め (5k以上)</td><td>150 Hz 以下だけのトランジェント調整。キックを前に出します（マイナスで抑えます。自動ではキックが基準の範囲より強いときだけ）。「金物の立ち上がり丸め」は、5 kHz より上の音の立ち上がり（シンバルのアタック）だけを一打ごとに最大の dB まで丸めます。鳴り続ける部分と音色は変えません。鋭いアタックが多い曲ほど自動で深くなります（最大 4 dB）。ダイナミック EQ を OFF にすると、これも素通しになります</td></tr>
+  <tr><td>グルー</td><td>かかり量（大きい所で抑える dB）、レシオ、アタック、リリース (速)・(遅)</td><td>全体をなじませるゆるいコンプ</td></tr>
+  <tr><td>カラー／空間</td><td>テープ倍音、空間の量・長さ、プリディレイ、終わりの余韻（0〜3 秒）</td><td>倍音の厚みとごく薄い響き。「終わりの余韻」は書き出し時だけ働き、最後がブツッと切れる曲に短い残響を足して自然に終わらせます（曲の本体は変えません。切れている曲には自動で 1.5 秒）</td></tr>
   <tr><td>ステレオ</td><td>センター前に、モノラル化、ステレオ幅</td><td>歌の前後感と左右の広がり</td></tr>
   <tr><td>ラウドネス</td><td>目標 LUFS、シーリング、リミッター リリース</td><td>最終音量と、ピークの上限</td></tr>
 </table></div>
 <ul>
   <li>スライダーを動かすと、すぐ音に反映されます。<b>水色の目盛り</b>がオート設定の位置です。</li>
+  <li><b>水色の名前</b>は、自動設定がこの曲のために動かした項目です。カーソルを乗せると理由が出ます。</li>
   <li><b>↺</b> を押すか、ラベルをダブルクリックすると、その項目がオートの値に戻ります。</li>
   <li>各モジュールの <b>ON／OFF</b> スイッチで、そのモジュールを素通しにできます。</li>
-  <li><b>すべてバイパス</b>にすると、音量合わせのリミッターだけを残してゼロから組めます。</li>
+  <li><b>すべてバイパス</b>にすると、音量合わせのリミッターだけを残してゼロから組めます。<b>すべてON</b> で全モジュールを戻します。</li>
+  <li>手動 EQ は、EQ グラフ上の点をドラッグ（周波数・増減）、ホイール（幅）、ダブルクリック（フラット）でも動かせます。</li>
 </ul>
 
 <h2 id="j6"><span class="n">06</span>ラウドネス固定</h2>
@@ -164,9 +186,11 @@
 <h3>曲はどこかにアップロードされますか？</h3>
 <p>されません。解析・処理・書き出しは、すべてお使いのブラウザの中で行われます。</p>
 <h3>高域が痛い／こもる</h3>
-<p>AUTO の「耳に痛い・刺さる」「シャリシャリ・ザラつきを抑える」「こもり・にごりを取る」を 1 段ずつ試してください。CUSTOM では、ダイナミック EQ の 8k（クラッシュ）・9.5k（シャリシャリ）・10k（ハイハット）と、高域シェルフで調整できます。</p>
+<p>AUTO の「耳に痛い・刺さる」「シャリシャリ・ザラつきを抑える」「こもり・にごりを取る」を 1 段ずつ試してください。CUSTOM では、ダイナミック EQ のシンバル抑え (8k)・シャリシャリ抑え (9.5k)・ハイハット抑え (10k)、高域シェルフ、パンチの「金物の立ち上がり丸め」で調整できます。チリチリ・シュワシュワした細かいざらつきは「磨き上げ」、ずっと鳴っている細いキーンという音は「シャリシャリ取り」の線を下げると減ります。</p>
 <h3>音が潰れて聴こえる</h3>
 <p>「自然に・つぶさない」側に動かすか、目標 LUFS を下げてください（-12〜-13 LUFS）。Limiter GR が大きく振れている場合は、音量を上げすぎています。</p>
+<h3>後半で低音がふくらむ／キックだけ飛び出す</h3>
+<p>AUTO の「後半の低音補正」と「キックを抑える」を開き、弱め・標準・強めを選んで ON／OFF で聴き比べてください。</p>
 <h3>スマートフォンでも使えますか？</h3>
 <p>使えます。ただし長い曲は、解析と書き出しにパソコンより時間がかかります。</p>
 <h3>対応ブラウザ</h3>
@@ -197,7 +221,7 @@
 <h2 id="e1"><span class="n">01</span>What is AetherMaster 5</h2>
 <p>AetherMaster 5 finishes a stereo mix to release loudness and tone.</p>
 <ul>
-  <li><b>Automatic analysis and setup</b>: it measures loudness, low/high balance, dynamics, tempo, bass type, persistent resonances and harshness in loud parts. From these it sets every module and explains why.</li>
+  <li><b>Automatic analysis and setup</b>: it measures loudness, low/high balance, dynamics, tempo, bass type, persistent resonances, harshness in loud parts, thin steady tones in the top end, lows that grow late in the song and how hard the kicks hit. From these it sets every module and explains why.</li>
   <li><b>Guided by typical masters</b>: the amount of treble (above 5 kHz and at 9–10 kHz) and how far resonances stick out are kept within the range typical masters show.</li>
   <li><b>Runs entirely in your browser</b>: your audio is never uploaded.</li>
   <li><b>Two modes</b>: <b>AUTO</b> (tap a genre and your taste) and <b>CUSTOM</b> (every parameter).</li>
@@ -205,7 +229,7 @@
 
 <h2 id="e2"><span class="n">02</span>Getting started</h2>
 <ol class="steps">
-  <li><b>Load a song</b>: drop a file on the page or press "Choose a file". Supported formats are WAV, MP3, FLAC, M4A, AAC, OGG, Opus and AIFF. Analysis takes a few seconds to a few tens of seconds.</li>
+  <li><b>Load a song</b>: drop a file on the page or press "Choose a file" ("Open" in the top bar). Supported formats are WAV, MP3, FLAC, M4A, AAC, OGG, Opus and AIFF. Analysis and the auto pass take a few seconds to a few tens of seconds; the progress shows in the top bar and at the bottom left.</li>
   <li><b>Listen and compare</b>: <kbd>Space</kbd> plays; <kbd>B</kbd> (or the Master/Original button) switches to the untouched source. Adjust with a genre or your taste in AUTO mode.</li>
   <li><b>Export</b>: choose the sample rate (44.1 / 48 kHz) and the format (WAV 16-bit / WAV 24-bit / MP3 320 kbps) from "Export".</li>
 </ol>
@@ -213,14 +237,20 @@
 
 <h2 id="e3"><span class="n">03</span>The screen</h2>
 <ul>
-  <li><b>Top bar</b>: status, presets and taste learning (<a href="#e7">07</a>), export (<a href="#e8">08</a>).</li>
+  <li><b>Top bar</b>:
+    <ul>
+      <li>EN / 日本語 switches the language (shared with these docs); AetherPlayer links to the separate player page;</li>
+      <li>status (analysis and export progress, also shown at the bottom left while busy);</li>
+      <li>Open (load another song), presets and taste learning (<a href="#e7">07</a>), export (<a href="#e8">08</a>).</li>
+    </ul>
+  </li>
   <li><b>Transport</b>: play/stop and position.
     <ul>
       <li><b>Master/Original</b>: the original plays at its own level, usually quieter. Judge the tone, not the volume.</li>
       <li><b>Loudness lock</b>: see <a href="#e6">06</a>.</li>
     </ul>
   </li>
-  <li><b>Spectrum</b>: the live spectrum, over the whole-song average spectra of the source and the master. Both are matched to the target loudness, so only the tone difference shows.</li>
+  <li><b>Spectrum</b>: the live spectrum, over the whole-song average spectra of the source and the master. Both are matched to the target loudness, so only the tone difference shows. Hover for the frequency.</li>
   <li><b>Meters</b>:
     <ul>
       <li>Short-term (3 s) LUFS with the target;</li>
@@ -229,53 +259,78 @@
       <li>gain reduction of the glue compressor and the limiter.</li>
     </ul>
   </li>
+  <li>Before a song is loaded, the start screen shows the engine version (e.g. <span class="m">Engine 2026-12-05.1</span>) and a link to the previous version (AetherMaster Classic).</li>
 </ul>
 
 <h2 id="e4"><span class="n">04</span>AUTO mode</h2>
-<h3>Genres</h3>
-<p>Eight genres move the loudness, the low/high balance and the width toward the genre. The genre marked ★ is the one guessed from the analysis.</p>
+<p>A song starts with the auto settings applied. From the top, the screen shows: suggestions, late low-end control, kick control, "Lean toward a genre" and "More to your taste". Tap the genre and taste headings to fold them.</p>
+<h3>Suggestions</h3>
+<p>Suggestions come from the analysis, each with a reason (hover to read it). Each tap adds one step; "↶ Undo" takes it back. When there is nothing to suggest, it says the auto settings are already balanced.</p>
+<h3>Late low-end control</h3>
+<p>One row shows the verdict for the song ("Probably not needed", "Grows a little", "Only the lows grow", "A new low layer enters"). Tap the row to open it.</p>
+<ul>
+  <li><b>Light / Standard / Strong</b> pick the strength and switch it on.</li>
+  <li>The <b>ON/OFF</b> switch compares with and without. Songs where only the lows clearly grow late start with it on (Standard). Songs where a new low instrument enters mid-song keep it off, since it may be intended.</li>
+  <li><b>▼ Graphs and fine adjustment</b> shows how much each low band grew against the first half (band, time, before → after dB) and a time × frequency map (Source / When ON / Removed; right of the dashed line is the second half). "Fine adjustment" sets the amount from 0 to 150 %.</li>
+</ul>
+<p>The level is not ridden: only the grown lows come down.</p>
+<h3>Kick control</h3>
+<p>One row shows how many hits are 2 dB or more above the song's usual kick, and where (e.g. <span class="m">50 strong hits (e.g. 0:21)</span>). Tap the row to open it.</p>
+<ul>
+  <li><b>Light / Standard / Strong</b> pick the strength and switch it on. Light takes only the hits that stand out; Strong also touches the usual kicks a little.</li>
+  <li>The <b>ON/OFF</b> switch: off at first, and never switched on by the auto pass (a hard kick may be intended).</li>
+  <li><b>Amount</b>: a 0–100 % slider (Light 30 %, Standard 60 %, Strong 100 %).</li>
+</ul>
+<h3>Lean toward a genre</h3>
+<p>Thirteen genres move the loudness, the low/high balance and the width toward the genre. The genre marked ★ is the one guessed from the analysis. Hover a button to see its direction, when to use it and its target; tap the selected genre again to remove it (the auto settings and taste moves stay).</p>
 <p>The moves are sized to the song, so a song that already fits the genre moves little. Very dynamic songs stop at -11 LUFS.</p>
 <div class="tw"><table>
   <tr><th>Genre</th><th>Direction</th><th>Target</th></tr>
-  <tr><td>J-Pop / Pop</td><td>Vocals forward, bright</td><td class="m">-10.5</td></tr>
+  <tr><td>J-Pop / Pop</td><td>Vocals forward, bright and easy</td><td class="m">-10.5</td></tr>
+  <tr><td>Band pop</td><td>Vocals and band both forward, clear outline</td><td class="m">-10.0</td></tr>
+  <tr><td>Idol / dense J-Pop</td><td>Vocals through a crowded mix, harshness held back</td><td class="m">-9.5</td></tr>
   <tr><td>Rock</td><td>Thick harmonics, full mids</td><td class="m">-10.0</td></tr>
+  <tr><td>Melodic punk</td><td>Hot guitars, drive up front, grit held back</td><td class="m">-9.5</td></tr>
   <tr><td>Live band (round)</td><td>Takes the point off: a round band in a room</td><td class="m">-11.5</td></tr>
   <tr><td>EDM / Dance</td><td>Strong kick and bass, wide</td><td class="m">-9.0</td></tr>
   <tr><td>Hip-hop / Trap</td><td>Fat low end, close vocals</td><td class="m">-9.5</td></tr>
+  <tr><td>City pop / R&amp;B</td><td>Warm and smooth, relaxed lows</td><td class="m">-11.0</td></tr>
   <tr><td>Anime / Vocaloid</td><td>Sparkling highs</td><td class="m">-9.5</td></tr>
   <tr><td>Ballad</td><td>Rich tails, dynamics kept</td><td class="m">-13.0</td></tr>
   <tr><td>Acoustic / Jazz</td><td>Natural, little processing</td><td class="m">-14.0</td></tr>
   <tr><td>Lo-fi / Chill</td><td>Rounded, warm highs</td><td class="m">-12.0</td></tr>
 </table></div>
-<h3>Suggestions and taste</h3>
+<h3>More to your taste</h3>
 <ul>
-  <li><b>Suggestions</b> come from the analysis, each with a reason. Each tap adds one step.</li>
-  <li><b>Eight taste axes</b> go up to 3 steps each way. Tapping the other side walks back one step.</li>
-  <li><b>Three fixes</b> (harsh, muddy, fizzy) go light → medium → strong; × removes one.</li>
+  <li><b>Nine taste axes</b>: Brightness (Calmer ⇔ Brighter), Vocals (Blend in ⇔ Bring forward), Bass (Tighter ⇔ Fatter), Drum attack (Softer ⇔ More punch), Loudness (Natural ⇔ Louder), Width (Narrower ⇔ Wider), Space (Closer ⇔ More depth), Roundness (Rounder ⇔ Sharper), Texture (Cleaner ⇔ Analogue warmth). Each goes up to 3 steps each way; tapping the other side walks back one step, and "Back to 0" clears the axis.</li>
+  <li><b>Three fixes</b> (Harsh, Remove mud, Tame fizz and grit) go light → medium → strong; × removes one.</li>
+  <li>Buttons marked ★ are the suggested ones. The small text under each button says when to use it.</li>
   <li>Each tap moves several sliders by amounts fitted to the song.</li>
   <li><b>↶ Undo</b> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) steps back; <b>↺ Reset</b> returns to the auto settings.</li>
 </ul>
 
 <h2 id="e5"><span class="n">05</span>CUSTOM mode</h2>
-<p>The top panel shows the diagnosis and the reason for each auto setting. The modules are:</p>
+<p>The top panel ("Analysis of this song and why it was set this way") shows the diagnosis and the reason for each auto setting. The modules, in screen order:</p>
 <ul>
-  <li>Tone;</li>
-  <li>Manual EQ (4 bands, also draggable on the graph);</li>
-  <li>Polish (evens out the fine grain of a streamed or AI-generated top, bin by bin, for a glossier sound; does not change the brightness; takes some seconds to update);</li>
-  <li>Tone-line cleaner (draws a smooth line over 8–16 kHz and cuts only what stands above it; lower the line to cut deeper, raise it to cut less; takes some seconds to update);</li>
-  <li>Late low-end control (takes down only the lows that grow in the second half of a song; level is not ridden. On by itself only in clear cases, off when a new low instrument enters mid-song);</li>
-  <li>Dynamic EQ (loud-moment-only cuts);</li>
-  <li>Punch (transients below 150 Hz; negative softens the kick, used automatically only when it is over the reference range);</li>
-  <li>Glue;</li>
-  <li>Colour/Space;</li>
-  <li>Stereo;</li>
-  <li>Loudness.</li>
+  <li><b>Dynamic EQ</b>: loud-moment-only cuts added per song, e.g. low-band excess (such as 125–250 Hz), cymbal control (8k), persistent resonances, fizz control (9.5k), sibilance, too-bright highs (7k) and hi-hat control (10k, only when the hats stick out over the reference). The red bar shows how much each is working now.</li>
+  <li><b>Tone</b>: low cut, low shelf (freq, gain), low bell (freq, gain), mud (freq, gain), low-mid build-up (160), round outline (1.3k), pointiness (3.8k), high shelf (freq, gain) and air (16k). The shelf frequencies are set per song.</li>
+  <li><b>Manual EQ</b>: 4 bands (freq, gain, Q), also draggable on the graph (drag = freq/gain, wheel = Q, double-click = flat).</li>
+  <li><b>Polish</b> (Amount 0–150 %, 100 % to start): evens out the fine grain of a streamed or AI-generated top, bin by bin, for a glossier sound; does not change the brightness; takes some seconds to update.</li>
+  <li><b>Tone-line cleaner</b> (line height −6 to +6 dB, amount 0–100 %): draws a smooth line over 8–16 kHz and cuts only what stands above it; lower the line to cut deeper, raise it to cut less; takes some seconds to update.</li>
+  <li><b>Late low-end control</b> (Light / Standard / Strong, amount 0–150 %): takes down only the lows that grow in the second half of a song; level is not ridden. On by itself only in clear cases, off when a new low instrument enters mid-song. Same verdict and graphs as in AUTO (<a href="#e4">04</a>).</li>
+  <li><b>Kick control</b> (Light / Standard / Strong, amount 0–100 %): takes down only the hits that jump above the song's usual kick, below 150 Hz, by up to 6 dB; the overall level stays the same. Off at first and never switched on automatically. It can also react to fast-attack bass. GR shows the reduction now.</li>
+  <li><b>Punch</b>: attack (lows), tail tightening, low level (transients below 150 Hz; negative attack softens the kick, used automatically only when it is over the reference range), and cymbal attack softening (above 5k), which rounds only the onsets above 5 kHz on each hit, sized by how many sharp hits the song has (up to 4 dB). It is bypassed with the dynamic EQ.</li>
+  <li><b>Glue</b>: amount (dB on the loud parts), ratio, attack, fast and slow release.</li>
+  <li><b>Colour / Space</b>: tape harmonics, space amount, length and pre-delay, and the end tail (0–3 s, export only: a short room tail after an abrupt ending; 1.5 s is set automatically for songs that cut off).</li>
+  <li><b>Stereo</b>: centre forward, mono below, width.</li>
+  <li><b>Loudness</b>: target LUFS, ceiling, limiter release.</li>
 </ul>
 <ul>
-  <li>The cyan tick marks the auto value.</li>
+  <li>Changes are heard immediately. The cyan tick marks the auto value.</li>
+  <li><b>Cyan names</b> were moved by the auto pass for this song (hover for why).</li>
   <li>↺ or double-clicking a label resets that item.</li>
   <li>ON/OFF bypasses a module.</li>
-  <li>"Bypass all" leaves only the loudness limiter.</li>
+  <li>"Bypass all" leaves only the loudness limiter; "All on" brings every module back.</li>
 </ul>
 
 <h2 id="e6"><span class="n">06</span>Loudness lock</h2>
@@ -314,10 +369,12 @@
   <li><b>Harsh or dull highs?</b>
     <ul>
       <li>In AUTO, try the harsh / fizzy / muddy fixes.</li>
-      <li>In CUSTOM, use the 8k (crash), 9.5k (fizz) and 10k (hi-hat) dynamic bells and the high shelf.</li>
+      <li>In CUSTOM, use the cymbal (8k), fizz (9.5k) and hi-hat (10k) dynamic bells, the high shelf and the cymbal attack softening in Punch.</li>
+      <li>Fine, grainy fizz: Polish. A thin, steady whine: lower the Tone-line cleaner's line.</li>
     </ul>
   </li>
   <li><b>Squashed?</b> Move toward "Natural", or lower the target to -12 to -13 LUFS.</li>
+  <li><b>Lows swell late, or single kicks jump out?</b> Open late low-end control and kick control in AUTO, pick a strength and compare with ON/OFF.</li>
   <li><b>Browsers:</b> current Chrome, Edge, Safari or Firefox (AudioWorklet and Web Worker).</li>
 </ul>
 </main>
