@@ -364,6 +364,68 @@
   .opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .opts label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
 
+
+  /* ---------------------------------------------------------------- one page: suggestions + Spice | chain (2026-12-05) */
+  #main { max-width: 1440px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: start; }
+  .lcol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .pane { padding: 16px 18px; min-width: 0; }
+  .shead { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .shead .grow { flex: 1; }
+  .shead h2 { margin: 0; font-size: 16px; }
+  .shead .hsub { font-size: 13px; font-weight: 600; color: var(--accent); margin-left: 6px; }
+  .shead .lead { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+  button.sm { font-size: 12px; padding: 4px 10px; }
+  .ptabs { display: none; }
+  .genreRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0 10px; color: var(--muted); font-size: 12px; }
+  .genreRow select { font-size: 12px; padding: 5px 8px; }
+  .frow { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .frow .t { flex: 1 1 240px; min-width: 0; }
+  .frow .t b { font-size: 14px; font-weight: 600; }
+  .frow .t .d { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .frow .t .why { color: #f3c873; font-size: 12px; margin-top: 2px; }
+  .frow.rec { background: linear-gradient(90deg, rgba(245,165,36,.13), rgba(245,165,36,.04)); border: 1px solid rgba(245,165,36,.45); border-radius: 12px; padding: 11px 14px; margin: 8px 0; }
+  .frow.rec + .frow { border-top: 0; }
+  .frow:not(.rec):not(.set) .t { opacity: .62; }
+  .frow:hover .t, .frow:focus-within .t { opacity: 1; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; color: #1a1206; background: var(--accent); border-radius: 6px; padding: 1px 7px; margin-right: 8px; vertical-align: 2px; }
+  .lvseg { display: inline-flex; background: #0a0c10; border: 1px solid var(--line2); border-radius: 9px; padding: 3px; gap: 2px; }
+  .lvseg button { border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-weight: 600; font-size: 12px; padding: 0 10px; height: 30px; min-width: 46px; }
+  .lvseg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .lvseg button.on.off { background: var(--line2); color: var(--text); }
+  .lvseg button.recopt { box-shadow: inset 0 -2px 0 var(--accent); }
+  .chain #groups { display: block; margin: 0 -18px; }
+  .chain .rackhelp { margin: 0 0 8px; }
+  .chain .mod { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; border-left: 3px solid var(--mc); }
+  .chain .mod.bypassed { border-left-color: var(--line2); }
+  .chain .mod header { border-bottom: 0; cursor: pointer; padding: 9px 14px; }
+  .chain .mod header::after { content: "\203A"; flex: none; color: var(--muted); font-size: 18px; line-height: 1; transition: transform .15s; }
+  .chain .mod.mopen header::after { transform: rotate(90deg); }
+  .chain .mod.mopen { background: #181c24; }
+  .chain .mod:not(.mopen) .mbody, .chain .mod:not(.mopen) .mm, .chain .mod:not(.mopen) .mreset { display: none; }
+  .chain .mod .mt > small:not(.ezs) { display: none; }
+  .chain .mod.mopen .mt > small:not(.ezs) { display: block; }
+  .mt small.ezs { display: block; color: #f3c873; }
+  .chain details.info { margin: 12px 0 0; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px) {
+    .ptabs { display: flex; gap: 4px; margin-bottom: 10px; }
+    .ptabs button { flex: 1; height: 38px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 700; }
+    .ptabs button.on { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+    .ptabs em { font-style: normal; font-size: 11px; margin-left: 4px; color: var(--accent); }
+    #main .pane { display: none; }
+    #main[data-tab=fix] [data-pane=fix], #main[data-tab=taste] [data-pane=taste], #main[data-tab=chain] [data-pane=chain] { display: block; }
+    .pane { padding: 14px; }
+    .chain #groups { margin: 0 -14px; }
+    .frow .lvseg { width: 100%; } .frow .lvseg button { flex: 1; height: 36px; }
+    #spec { display: none; }
+    .msum { flex-wrap: wrap; row-gap: 2px; }
+    .msum .st { flex: 1 1 100%; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .chain .rackhelp { display: none; }
+  }
+  .rackbtns { flex-wrap: wrap; }
+  button.sm { white-space: nowrap; }
+
   /* ---------------------------------------------------------------- mobile */
   @media (max-width: 760px) {
     .sitebar { padding: 8px 12px 6px; }
@@ -513,34 +575,31 @@
   <div class="engine-ver" id="engineVer"></div>
 </div>
 
-<div id="main" class="hidden">
-  <div class="tabs">
-    <div class="modesw" role="tablist" aria-label="モード">
-      <button class="tab on" data-tab="easy" role="tab"><b>AUTO</b><small>おまかせで仕上げる</small></button>
-      <button class="tab" data-tab="adv" role="tab"><b>CUSTOM</b><small>すべて自分で追い込む</small></button>
-      <i class="thumb"></i>
-    </div>
-    <span class="grow"></span>
-    <span class="tools"><button id="resetAll" title="すべて解析直後の自動設定に戻す">↺ リセット</button></span>
+<div id="main" class="hidden" data-tab="fix">
+  <div class="ptabs" role="tablist" aria-label="表示">
+    <button role="tab" data-pt="fix" class="on">おすすめ<em id="ptFix"></em></button>
+    <button role="tab" data-pt="taste">Spice<em id="ptTaste"></em></button>
+    <button role="tab" data-pt="chain">チェーン<em id="ptChain"></em></button>
   </div>
-
-  <section id="tab-easy">
-    <div class="card" id="spicePanel"><div id="recs"></div></div>
-    <div class="card ezbox"><div id="driftSlot"></div><div id="kickSlot"></div></div>
-    <details class="card ez" open><summary><b id="genreT"></b><span id="genreNow"></span></summary><div id="genres"></div></details>
-    <details class="card ez" open><summary><b id="spiceT"></b><span id="spiceNow"></span></summary><div id="spices"></div></details>
-  </section>
-
-  <section id="tab-adv" class="hidden">
-    <details class="card info"><summary>この曲の解析結果と、自動設定の理由</summary>
-      <div class="infocols"><div><h3>診断</h3><div id="diag"></div></div><div><h3>自動設定の理由</h3><ul id="reasons"></ul></div></div>
-    </details>
-    <div class="rackbar">
-      <p class="rackhelp">動かすとすぐ音が変わります。<span class="tk"></span> はオートの位置。<b>↺</b> かラベルのダブルクリックでオートに戻ります。各モジュールの <b>ON／OFF</b> スイッチで素通しにできます。<span class="au">水色の名前</span>は自動設定がこの曲用に動かしたところ（カーソルを乗せると理由）</p>
-      <span class="rackbtns"><button id="allOff" title="全モジュールを素通しにして、ゼロから自分で組む（音量合わせのリミッターだけ残ります）">すべてバイパス</button><button id="allOn">すべてON</button><button id="measureFx" title="いまの設定で、各モジュールが実際にどれだけ音を変えているかを測ります（10〜20 秒）">効き量を実測</button></span>
+  <div class="layout">
+    <div class="lcol">
+      <section class="card pane" data-pane="fix" id="fixCard"></section>
+      <section class="card pane" data-pane="taste" id="tasteCard">
+        <div class="shead"><div><h2>Audio Spice <span class="hsub">好みの音にひと味足す</span></h2><p class="lead">「もっと明るく」「低音を太く」など、聴いた感じで好みの音に寄せられます。左右の言葉を押すと 1 段ずつ。真ん中が自動設定</p></div><span class="grow"></span><button id="axesReset" class="sm">すべて中央へ</button></div>
+        <div id="spices"></div>
+      </section>
     </div>
-    <div id="groups"></div>
-  </section>
+    <aside class="card pane chain" data-pane="chain" id="chainCard">
+      <div class="shead"><div><h2>処理チェーン</h2><p class="lead">信号の流れ順。名前を押すと細かい調整が開きます</p></div><span class="grow"></span>
+        <span class="rackbtns"><button id="openAll" class="sm">すべて開く</button><button id="allOff" class="sm" title="全モジュールを素通しにして、ゼロから自分で組む（音量合わせのリミッターだけ残ります）">すべてバイパス</button><button id="allOn" class="sm">すべてON</button><button id="measureFx" class="sm" title="いまの設定で、各モジュールが実際にどれだけ音を変えているかを測ります（10〜20 秒）">効き量を実測</button><button id="resetAll" class="sm" title="すべて解析直後の自動設定に戻す">↺ リセット</button></span>
+      </div>
+      <p class="rackhelp">動かすとすぐ音が変わります。<span class="tk"></span> はオートの位置。<b>↺</b> かラベルのダブルクリックでオートに戻ります。<span class="au">水色の名前</span>は自動設定がこの曲用に動かしたところ（カーソルを乗せると理由）</p>
+      <div id="groups"></div>
+      <details class="info"><summary>この曲の解析結果と、自動設定の理由</summary>
+        <div class="infocols"><div><h3>診断</h3><div id="diag"></div></div><div><h3>自動設定の理由</h3><ul id="reasons"></ul></div></div>
+      </details>
+    </aside>
+  </div>
 
   <div id="spiceFoot"><button id="undo" disabled>↶ 元に戻す</button><div id="spiceMsg"></div><span id="qc"></span></div>
 </div>
