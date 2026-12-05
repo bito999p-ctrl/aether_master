@@ -295,7 +295,7 @@ export function prescribe(d) {
     highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +spread.toFixed(1), endAbrupt: !!d.endAbrupt, srcKickCrestDb: d.kickCrestDb ?? null, srcMicroCrestDb: d.microCrestDb ?? null,
     srcHfDb: d.hfLoud ? +d.hfLoud.above5kDb.toFixed(1) : null,
     bandOverDb: ex ? Object.fromEntries(ex.bands.map((b) => [`${b.lo}-${b.hi}`, +overDb(b).toFixed(1)])) : null,
-    scale: ex ? ex.scale.map((c) => NAMES[c]) : null, songNotesKept: kept, sectionRises: secItems };
+    scale: ex ? ex.scale.map((c) => NAMES[c]) : null, songNotesKept: kept, resCutHz: peaks.map((r) => r.hz), sectionRises: secItems };
   return { params: p, reasons, decisions };
 }
 

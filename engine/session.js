@@ -431,6 +431,7 @@ export class Session {
       out = renderOffline(this.L, this.R, this.fs, p);
       tp = truePeakDb(out.L, out.R);
     }
+    out = holdFadeGain(out, this.L, this.R, this.fs);
     if (outFs !== this.fs) {
       out = { L: resample(out.L, this.fs, outFs), R: resample(out.R, this.fs, outFs) };
       // the resampler's ringing can nudge the true peak: trim back under the ceiling
@@ -445,6 +446,36 @@ export class Session {
     const P = kPower100ms(out.L, out.R, outFs);
     return { L: out.L, R: out.R, fs: outFs, qc: { lufs: +integratedFromPowers(P).toFixed(2), truePeakDb: +tp.toFixed(2), ceilingUsed: +p.ceilingDb.toFixed(2) } };
   }
+}
+
+// Fade-out ending: the limiter and glue hold the loud body down by several dB, so as the song fades out their gain
+// reduction lets go and the tail comes up by the same amount (+6 dB against +0.7 dB in the body on "ambivalence",
+// 2026-12-05): the fade sounds squashed. Like fading after the limiter, the tail keeps the overall gain the body had
+// just before the fade. Only lowers; the body is untouched. Fade = after the last second within 6 dB of the loud
+// level, when the song then drops by 12 dB or more within the last 25 s.
+export function holdFadeGain(out, srcL, srcR, fs) {
+  const W = Math.round(0.05 * fs), N = Math.min(out.L.length, srcL.length), nw = Math.floor(N / W);
+  if (nw < 200) return out;
+  const pw = (L, R, w) => { let s = 0; for (let i = w * W; i < (w + 1) * W; i++) s += L[i] * L[i] + R[i] * R[i]; return s / (2 * W) + 1e-14; };
+  const sp = new Float64Array(nw), op = new Float64Array(nw);
+  for (let w = 0; w < nw; w++) { sp[w] = pw(srcL, srcR, w); op[w] = pw(out.L, out.R, w); }
+  const sec = (a, w) => { let s = 0; for (let k = Math.max(0, w - 19); k <= w; k++) s += a[k]; return 10 * Math.log10(s / Math.min(20, w + 1)); }; // 1 s ending at w
+  const lv = Array.from({ length: nw }, (_, w) => sec(sp, w)), loud = [...lv].sort((x, y) => x - y)[Math.floor(nw * 0.9)];
+  let f = nw - 1; while (f > 0 && lv[f] < loud - 6) f--;
+  if (nw - f > 25 / 0.05 || nw - f < 20 || lv[nw - 1] > loud - 18) return out; // no fade (or the tail is the song)
+  // gain the body had over the 3 s before the fade (power-weighted)
+  let a = 0, b = 0; for (let w = Math.max(0, f - 60); w <= f; w++) { a += op[w]; b += sp[w]; }
+  const gRef = a / b;
+  // per window: how much more than gRef the tail got; 0.3 s smoothing, ramps between window centres
+  const c = new Float64Array(nw).fill(1);
+  for (let w = f + 1; w < nw; w++) { let o = 0, s = 0; for (let k = Math.max(f + 1, w - 3); k <= Math.min(nw - 1, w + 3); k++) { o += op[k]; s += sp[k]; } c[w] = Math.min(1, Math.sqrt(gRef * s / o)); }
+  const L = Float32Array.from(out.L), R = Float32Array.from(out.R);
+  for (let i = (f + 1) * W - (W >> 1); i < L.length; i++) {
+    const x = (i - W / 2) / W, w0 = Math.max(f, Math.min(nw - 1, Math.floor(x))), w1 = Math.min(nw - 1, w0 + 1), t = Math.max(0, Math.min(1, x - w0));
+    const g = i >= nw * W ? c[nw - 1] : c[w0] + (c[w1] - c[w0]) * t;
+    L[i] *= g; R[i] *= g;
+  }
+  return { L, R };
 }
 
 // End tail for an abrupt (cut-off) ending: only the last 0.45 s of the finished master feeds a room

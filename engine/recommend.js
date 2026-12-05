@@ -44,11 +44,13 @@ export function recommendFixes(diag, dec, { genre = null } = {}) {
           `${big.length} hits are ${KICK_OVER_DB} dB or more above the usual (${Math.round(share * 100)}%, max +${f1(top[1])} dB at ${mm(top[0])}); they cap the loudness`));
     }
   }
-  // 耳に痛い・刺さる
+  // 耳に痛い・刺さる. The ring branch only when the auto pass found a resonance to cut: when every 2-5 kHz peak is a
+  // song note it keeps them, and the button would only turn on the 8-9 kHz cuts the auto pass left off, which closes
+  // the chorus up ("ambivalence", 2026-12-05)
   const resShare = Math.max(0, ...(diag.resonances || []).map((x) => x.share));
   if (dec.highGrowthDb >= 6) {
     put('harsh', dec.highGrowthDb >= 9 ? 2 : 1, tr(`サビで高い音が ${f1(dec.highGrowthDb)} dB 急に強くなります。大きめの音量で耳に痛くなりやすい`, `The highs jump ${f1(dec.highGrowthDb)} dB in the chorus; loud playback can hurt`));
-  } else if (resShare >= 0.5) {
+  } else if (resShare >= 0.5 && (dec.resCutHz?.length ?? 1)) {
     put('harsh', 1, tr('耳につくキンとした響き（2〜5 kHz）が鳴り続けています', 'A piercing ring (2–5 kHz) keeps sounding'));
   }
   // シャリシャリ・ザラつき: a bright source (low/high balance under 10 dB)

@@ -75,7 +75,7 @@ export function recommend(diag, dec) {
   const r = [];
   const resShare = Math.max(0, ...(diag.resonances || []).map((x) => x.share));
   if (dec.highGrowthDb >= 6) r.push({ fix: 'harsh', why: tr('サビで高い音が急に強くなる曲です。大きめの音量で聴くと耳に痛くなりやすい', 'The highs jump up in the chorus. At higher volume this easily hurts') });
-  else if (resShare >= 0.5) r.push({ fix: 'harsh', why: tr('耳につくキンとした響き（2〜5 kHz）が鳴り続けています', 'A piercing ring (2–5 kHz) keeps sounding') });
+  else if (resShare >= 0.5 && (dec.resCutHz?.length ?? 1)) r.push({ fix: 'harsh', why: tr('耳につくキンとした響き（2〜5 kHz）が鳴り続けています', 'A piercing ring (2–5 kHz) keeps sounding') });
   if (dec.brightSource) r.push({ fix: 'shimmer', why: tr('元の音源に高音が多めで、Suno 特有のシャリシャリ感が出やすい', 'The source is bright and prone to Suno\'s fizzy highs') });
   // kick over / low-mids over the reference range: the auto pass already corrects them; the button goes further
   if (dec.kickStrong) r.push({ axis: 'punch', dir: -1, why: tr('キックが基準の範囲より強めの音源です（パンチは足さず、仕上がりでまだ強ければ自動で抑えます）。ドンドン響くならさらに', 'The kick is stronger than the reference range (no punch added; softened automatically if the master is still over). Go further if it still booms') });
