@@ -47,11 +47,15 @@ async function loadFile(file) {
   setReady(false); // no playback until analysis is done (otherwise the raw file sounds like the master)
   fileName = file.name.replace(/\.[^.]+$/, '');
   status(tr(`読み込み中: ${file.name}`, `Loading: ${file.name}`));
-  const buf = await ctx.decodeAudioData(await file.arrayBuffer());
-  const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+  // the copies are handed over (transferred), not cloned: iPhone Safari reloads the page when one tab holds too many
+  // copies of the song (2026-12-05)
+  let buf = await ctx.decodeAudioData(await file.arrayBuffer());
+  const ch = (c) => buf.getChannelData(Math.min(c, buf.numberOfChannels - 1)).slice();
   duration = buf.duration;
-  node.port.postMessage({ type: 'load', L: L.slice(), R: R.slice() });
-  worker.postMessage({ type: 'load', L: L.slice(), R: R.slice(), fs: FS, prefs: store.get('am5.prefs', {}) });
+  let L = ch(0), R = ch(1);
+  node.port.postMessage({ type: 'load', L, R }, [L.buffer, R.buffer]);
+  L = ch(0); R = ch(1); buf = null;
+  worker.postMessage({ type: 'load', L, R, fs: FS, prefs: store.get('am5.prefs', {}) }, [L.buffer, R.buffer]);
   status(tr('解析中…', 'Analysing…'));
   busy(tr('解析中…', 'Analysing…'));
 }

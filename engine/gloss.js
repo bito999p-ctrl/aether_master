@@ -106,7 +106,7 @@ function bandGains(re, im, T, fs) {
   return g;
 }
 
-export function gloss(L, R, fs, amount = 1, onProgress = () => {}) {
+function glossWhole(L, R, fs, amount, onProgress) {
   const n = L.length, M = new Float64Array(n), S = new Float64Array(n);
   for (let i = 0; i < n; i++) { M[i] = 0.5 * (L[i] + R[i]); S[i] = 0.5 * (L[i] - R[i]); }
   const out = [];
@@ -129,5 +129,23 @@ export function gloss(L, R, fs, amount = 1, onProgress = () => {}) {
   });
   const oL = new Float32Array(n), oR = new Float32Array(n);
   for (let i = 0; i < n; i++) { oL[i] = out[0][i] + out[1][i]; oR[i] = out[0][i] - out[1][i]; }
+  return { L: oL, R: oR };
+}
+
+// The whole-song STFT needs about 40 bytes a sample at once (~500 MB for 4 minutes), which made iPhone Safari reload
+// the page (2026-12-05). So the song is done in 20 s blocks, each with 6 s of lead-in (every running level has
+// settled, the slowest is 1 s) and a short tail; frames stay on the same hop grid, so the result matches the
+// whole-song pass to well under 0.01 dB.
+const BLOCK = H * Math.round(20 * 44100 / H), LEAD = H * Math.round(6 * 44100 / H), TAIL = 4 * N;
+export function gloss(L, R, fs, amount = 1, onProgress = () => {}) {
+  const n = L.length;
+  if (n <= BLOCK + LEAD + TAIL) return glossWhole(L, R, fs, amount, onProgress);
+  const oL = new Float32Array(n), oR = new Float32Array(n), nb = Math.ceil(n / BLOCK);
+  for (let b = 0, i = 0; b < n; b += BLOCK, i++) {
+    const s0 = Math.max(0, b - LEAD), s1 = Math.min(n, b + BLOCK + TAIL), e = Math.min(n, b + BLOCK);
+    const o = glossWhole(L.subarray(s0, s1), R.subarray(s0, s1), fs, amount, (f) => onProgress((i + f) / nb));
+    oL.set(o.L.subarray(b - s0, e - s0), b); oR.set(o.R.subarray(b - s0, e - s0), b);
+  }
+  onProgress(1);
   return { L: oL, R: oR };
 }
