@@ -8,7 +8,6 @@ import { MUD_RANGE } from './prescribe.js';
 import { DRIFT_SEVERE } from './lowdrift.js';
 import { tr } from './i18n.js';
 
-export const LIM_TAKE = 1.5; // LU the limiter takes before the natural loudness is suggested
 export const REC_ITEMS = ['muddy', 'natural', 'kick', 'harsh', 'shimmer', 'drift'];
 // genres where a hard kick is the point: the kick row is never recommended there
 const KICK_GENRES = new Set(['edm', 'hiphop']);
@@ -28,15 +27,10 @@ export function recommendFixes(diag, dec, { genre = null } = {}) {
     put('muddy', over >= 2 ? 3 : over >= 1 ? 2 : 1,
       tr(`低中域（125〜500 Hz）が基準より ${f1(over)} dB 多く、こもって聞こえやすい`, `Low-mids (125–500 Hz) are ${f1(over)} dB over the reference and can sound muffled`));
   }
-  // 自然に・つぶさない: a dense source, a limiter that has to take a lot to reach the target, or a chorus that barely
-  // lifts. The limiter take: 1.5 LU and up (6 songs 0.03-0.43; "ambivalence" 2.85, where it ducked the mids on every
-  // bass note and the bass floated free; -1.5 LU, i.e. -12 LUFS, sounded as glued as the source, 2026-12-06)
-  const take = dec.limTakeLu ?? 0;
+  // 自然に・つぶさない: a dense source, or a chorus that barely lifts (a limiter that would take too much is handled
+  // by the auto pass itself: Session.autoMaster lowers the target, 2026-12-06)
   if (diag.crestDb < 9) {
     put('natural', 2, tr(`元の音源がすでに詰まっています（クレスト ${f1(diag.crestDb)} dB）。音圧を上げすぎると息苦しくなりやすい`, `The source is already dense (crest ${f1(diag.crestDb)} dB); more loudness easily sounds cramped`));
-  } else if (take >= LIM_TAKE) {
-    put('natural', take >= 2 * LIM_TAKE ? 2 : 1, tr(`目標の音圧まで上げるのに、リミッターが ${f1(take)} dB 削っています。ベースやキックが鳴るたびに全体が押し下げられ、まとまりが崩れやすい`,
-      `The limiter takes ${f1(take)} dB to reach the target; every bass or kick hit ducks the whole mix and it loses its glue`));
   } else if (dec.sectionSpreadDb < 3 && !dec.ballad) {
     put('natural', 1, tr(`A メロとサビの音量差が ${f1(dec.sectionSpreadDb)} dB しかなく、サビが盛り上がりにくい`, `Verse and chorus differ by only ${f1(dec.sectionSpreadDb)} dB, so the chorus may not lift`));
   }

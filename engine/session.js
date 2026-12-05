@@ -16,6 +16,8 @@ import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './lou
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
 
+export const LIM_TAKE_MAX = 1.5; // LU the limiter may take to reach the auto target (autoMaster)
+
 export class Session {
   constructor(L, R, fs) {
     this.L = L; this.R = R; this.fs = fs;
@@ -138,9 +140,24 @@ export class Session {
       auto = next;
       if (changed) p = solve(i, tr(`${name}を直したので、その音で聴き直し中`, `fixed ${name}, re-checking with it`), true);
     });
-    // how many LU the limiter takes to reach the target (pre-limiter loudness + drive - target): recommend.js
-    // suggests the natural loudness when it is large (2.85 LU on "ambivalence" against 0.03-0.43 on 6 songs, 2026-12-06)
-    if (Number.isFinite(this.preLufs)) auto = { ...auto, decisions: { ...auto.decisions, limTakeLu: +(this.preLufs + p.driveDb - p.targetLufs).toFixed(2) } };
+    // How many LU the limiter takes to reach the target (pre-limiter loudness + drive - target). Over LIM_TAKE_MAX the
+    // target comes down until it takes about that: on "ambivalence" (-11.6 LUFS source, peaks at 0 dBFS) -10.8 took
+    // 2.85 LU (6 other songs 0.03-0.43), ducked the mids on every bass note and the bass floated free; at -12 LUFS it
+    // sounded as glued as the source (2026-12-06). Streaming turns it down to -14 anyway, so the trade is not worth it.
+    const take = () => (Number.isFinite(this.preLufs) ? this.preLufs + p.driveDb - p.targetLufs : 0);
+    const take0 = take();
+    if (take0 > LIM_TAKE_MAX + 0.1) {
+      const t0 = p.targetLufs;
+      for (let k = 0; k < 2 && take() > LIM_TAKE_MAX + 0.1; k++) {
+        auto = { ...auto, params: { ...auto.params, targetLufs: +(auto.params.targetLufs - (take() - LIM_TAKE_MAX)).toFixed(1) } };
+        p = solve(T - 1, tr('リミッターが削りすぎないよう音圧を調整中', 'easing the loudness so the limiter does not squash'), false);
+      }
+      const old = auto.reasons.find((r) => r.key === 'targetLufs');
+      auto = { ...auto, reasons: [...auto.reasons.filter((r) => r !== old), { key: 'targetLufs', text: (old ? old.text + tr('。', '. ') : '') + tr(
+        `目標 ${t0} LUFS ではリミッターが ${take0.toFixed(1)} dB 削り、大きい音が鳴るたびに全体が押し下げられてまとまりが崩れる → ${LIM_TAKE_MAX} dB 以内に収まる ${p.targetLufs} LUFS に下げる（配信では -14 前後にそろえられるので、上げた分はほぼ戻される）`,
+        `At ${t0} LUFS the limiter takes ${take0.toFixed(1)} dB and ducks the whole mix on every loud hit → lowered to ${p.targetLufs} LUFS, where it takes ${LIM_TAKE_MAX} dB at most (streaming levels it to around -14 anyway)`) }] };
+    }
+    if (Number.isFinite(this.preLufs)) auto = { ...auto, decisions: { ...auto.decisions, limTakeLu: +take().toFixed(2), limTakeAtStartLu: +take0.toFixed(2) } };
     return { auto, params: p };
   }
 
