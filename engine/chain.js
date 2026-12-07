@@ -10,6 +10,7 @@ import { Limiter, PeakSource } from './limiter.js';
 export const MAX_DYN = 14;
 export const MAX_SECTIONS = 8;
 export const MAX_NOTCH = 10;
+export const CLAR_LO_HZ = 2800, CLAR_HI_HZ = 5500;
 
 export const DEFAULTS = {
   inputDb: 0,
@@ -19,6 +20,10 @@ export const DEFAULTS = {
   lowMidDb: 0,         // 160 Hz bell (Q1.2): low-mid build-up below the mud band
   outlineDb: 0,        // 1.3 kHz bell (Q0.9): round outline (organic preset / round spice)
   pointDb: 0,          // 3.8 kHz bell (Q0.8): Suno's pointy upper presence
+  // clarity lift (prescribe clarityLift, 2026-12-07 プリン 「フィルターがかかってる感じ」): 2.8 kHz bell Q0.8 and
+  // 5.5 kHz bell Q0.9, lift only, toward the 35 majors' presence share. Applied before the chain on tonal bins only
+  // (tonallift.js, 2026-12-07.3); not part of the static EQ or boostAt, so the dyn bells act on what it brings up.
+  clarLoDb: 0, clarHiDb: 0,
   bassDb: 0, bassHz: 90, // low shelf (corner chosen by the auto pass from where the lows deviate)
   highHz: 7000, highShelfDb: 0, // broad high shelf (Q 0.45)
   airDb: 0,
@@ -65,7 +70,7 @@ function effective(p) {
     v.lo < s.hiHz && v.hi > s.loHz && s.ranges.some(([a, b]) => v.t0 < b && v.t1 > a))) };
   if (!o) return p;
   const e = { ...p };
-  if (o.tone) Object.assign(e, { sections: [], notches: [], hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });
+  if (o.tone) Object.assign(e, { sections: [], notches: [], hpfHz: 10, bassDb: 0, lowDb: 0, mudDb: 0, lowMidDb: 0, outlineDb: 0, pointDb: 0, clarLoDb: 0, clarHiDb: 0, highShelfDb: 0, airDb: 0, top12Db: 0 });
   if (o.eq) Object.assign(e, { eq1Db: 0, eq2Db: 0, eq3Db: 0, eq4Db: 0 });
   if (o.dyn) Object.assign(e, { dyn: [], hfSoftDb: 0 });
   if (o.kick) e.kickMix = 0;
@@ -110,7 +115,7 @@ export class MasterChain {
   constructor(fs) {
     this.fs = fs;
     this.hpf = [new Biquad(2), new Biquad(2)];
-    this.eq = { bass: new Biquad(2), low: new Biquad(2), mud: new Biquad(2), lowMid: new Biquad(2), outline: new Biquad(2), point: new Biquad(2), high: new Biquad(2), air: new Biquad(2), top: new Biquad(2),
+    this.eq = { bass: new Biquad(2), low: new Biquad(2), mud: new Biquad(2), lowMid: new Biquad(2), outline: new Biquad(2), point: new Biquad(2), clarLo: new Biquad(2), clarHi: new Biquad(2), high: new Biquad(2), air: new Biquad(2), top: new Biquad(2),
       u1: new Biquad(2), u2: new Biquad(2), u3: new Biquad(2), u4: new Biquad(2) };
     for (let i = 0; i < MAX_NOTCH; i++) this.eq['n' + i] = new Biquad(2);
     this.dyn = Array.from({ length: MAX_DYN }, () => new DynBand(fs));
@@ -148,6 +153,9 @@ export class MasterChain {
     this.eq.lowMid.set('peaking', fs, 160, 1.2, p.lowMidDb || 0);
     this.eq.outline.set('peaking', fs, 1300, 0.9, p.outlineDb || 0);
     this.eq.point.set('peaking', fs, 3800, 0.8, p.pointDb || 0);
+    // the clarity lift runs before the chain on the tonal bins only (tonallift.js, session.ensureLine): no static bell here
+    this.eq.clarLo.set('peaking', fs, CLAR_LO_HZ, 0.8, 0);
+    this.eq.clarHi.set('peaking', fs, CLAR_HI_HZ, 0.9, 0);
     this.eq.high.set('highshelf', fs, p.highHz, 0.45, p.highShelfDb);
     this.eq.air.set('highshelf', fs, 16000, 0.7071, p.airDb);
     this.eq.top.set('highshelf', fs, 12000, 0.7071, p.top12Db || 0);

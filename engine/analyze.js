@@ -242,6 +242,7 @@ export function diagnose(L, R, fs, onProgress = () => {}) {
   }
   out.fixedPeaks = fixedPeaks(spec, tot, loud, freqs, maxBin);
   out.hfLoud = hfLoud(M, fs);
+  out.clarShares = bandShares(M, fs, CLAR_BANDS);
   // loud-frame spectrum in 1/6-octave bands (each frame normalised), to predict what a tone move does
   out.loudSpec = { hz: [], db: [] };
   for (let c = 25; c < 16000; c *= 2 ** (1 / 6)) {
@@ -375,6 +376,28 @@ function fixedPeaks(spec, tot, loud, freqs, maxBin) {
 // band9kDb = 8.5-10.5 kHz (4th-order band), above5kDb = > 5 kHz (RBJ HPF). Suno 2-mixes sit
 // 3-8 dB above finished masters here, and their 9-10 kHz is a steady wash rather than spikes.
 // above12kDb (RBJ HPF): the top octave where Suno's codec swirl (シュワシュワ) lives.
+// Band shares measured the way the 35 majors were (band_profile.py / the YouTube capture): Hann 8192, hop 4096,
+// 5-frame blocks, loudest 30 % of blocks by 20 Hz-16 kHz power, band power / total power (dB). For the clarity lift.
+export const CLAR_BANDS = [[250, 16000], [1000, 2000], [2000, 4000], [4000, 8000]];
+export function bandShares(M, fs, bands, loud = 0.3) {
+  const n = 8192, hop = 4096, fft = new FFT(n), nb = n / 2 + 1, buf = new Float64Array(nb), df = fs / n;
+  const k20 = Math.ceil(20 / df), k16 = Math.ceil(16000 / df) - 1;
+  const ks = bands.map(([lo, hi]) => [Math.ceil(lo / df), Math.ceil(hi / df) - 1]);
+  const blocks = []; let cur = null, c = 0;
+  for (let off = 0; off + n <= M.length; off += hop) {
+    fft.power(M, off, buf);
+    if (!cur) cur = { tot: 0, b: new Float64Array(bands.length) };
+    for (let k = k20; k <= k16; k++) cur.tot += buf[k];
+    ks.forEach(([a, b], j) => { for (let k = a; k <= b; k++) cur.b[j] += buf[k]; });
+    if (++c === 5) { blocks.push(cur); cur = null; c = 0; }
+  }
+  if (!blocks.length) return null;
+  const thr = pct(blocks.map((x) => x.tot), 100 * (1 - loud));
+  let tot = 0; const acc = new Float64Array(bands.length);
+  for (const x of blocks) if (x.tot >= thr) { tot += x.tot; x.b.forEach((v, j) => { acc[j] += v; }); }
+  const o = {}; bands.forEach(([lo, hi], j) => { o[`${lo}-${hi}`] = +db(acc[j] / tot).toFixed(2); }); return o;
+}
+
 export function hfLoud(M, fs) {
   const bp = [new Biquad(1).set('highpass', fs, 8500, 0.707), new Biquad(1).set('lowpass', fs, 10500, 0.707),
     new Biquad(1).set('highpass', fs, 8500, 0.707), new Biquad(1).set('lowpass', fs, 10500, 0.707)];

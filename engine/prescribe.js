@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Sonografica. All rights reserved.
 // Diagnosis -> slider settings ("処方箋"). 2-mix port of chain_j.auto_prescription:
 // same rules and lessons, with stem-specific moves replaced by mix-level ones.
-import { DEFAULTS, boostAt, MAX_NOTCH } from './chain.js';
+import { DEFAULTS, boostAt, magDb, MAX_NOTCH, CLAR_LO_HZ, CLAR_HI_HZ } from './chain.js';
 import { design } from './filters.js';
 import { tr } from './i18n.js';
 
@@ -49,8 +49,13 @@ export function prescribe(d) {
   const beat = 60000 / bpm;
 
   // low end
-  p.hpfHz = is808 ? 25 : 32;
-  why('hpfHz', is808 ? tr(`ベースの最低音が低い（p10 ${bp.f0p10} Hz）→ HPF を 25 Hz まで下げて最低音を残す`, `Very low bass notes (p10 ${bp.f0p10} Hz) → HPF lowered to 25 Hz to keep them`) : tr('32 Hz 以下の不要な超低域をカット', 'Cut unneeded sub-bass below 32 Hz'));
+  // 2026-12-07 (プリン, user 「迫力とか厚さは犠牲になってない？」→「聴いてOKなら入れて」): the 32 Hz HPF took 0.8 dB off a
+  // 20-60 Hz band already 3.4 dB under the majors' median. Sub under the median -> 25 Hz, like an 808.
+  const ex0 = d.excess || null, sub0 = ex0 ? ex0.bands[0].shareDb - ex0.bands[0].medianDb : 0, subUnder = !!ex0 && sub0 < 0;
+  p.hpfHz = is808 || subUnder ? 25 : 32;
+  why('hpfHz', is808 ? tr(`ベースの最低音が低い（p10 ${bp.f0p10} Hz）→ HPF を 25 Hz まで下げて最低音を残す`, `Very low bass notes (p10 ${bp.f0p10} Hz) → HPF lowered to 25 Hz to keep them`)
+    : subUnder ? tr(`20–60 Hz が一般的な楽曲の中央値より ${(-sub0).toFixed(1)} dB 少ない → HPF は 25 Hz（重低音を削らない）`, `20–60 Hz is ${(-sub0).toFixed(1)} dB under typical masters → HPF at 25 Hz (keep the sub)`)
+    : tr('32 Hz 以下の不要な超低域をカット', 'Cut unneeded sub-bass below 32 Hz'));
   // Band shares vs the majors (analyze.excessProfile). Fixed preset moves (280 Hz -1 always, +1 shelf below 90 Hz)
   // are gone: only bands that stick out get cut, and the lows are lifted only where they are clearly thin
   // (AIDAW excess_cuts, 2026-11-29 「帯域で決め打ちで下げるんじゃなくて、出ているところを削る」).
@@ -96,6 +101,9 @@ export function prescribe(d) {
     } else why('mudDb', tr(`低中域（125〜500 Hz）とプレゼンス（1〜4 kHz）の差 ${mudRatio.toFixed(1)} dB は基準の範囲内（上限 ${MUD_RANGE[1]} dB）${mudOver >= 0.3 ? 'で、残りは帯域カットが受け持つ' : ''} → こもりカットなし`,
       `Low-mids (125–500 Hz) vs presence (1–4 kHz): ${mudRatio.toFixed(1)} dB, within the reference range (up to ${MUD_RANGE[1]} dB)${mudOver >= 0.3 ? ', the band cut covers the rest' : ''} → no mud cut`));
   }
+  // clarity lift (2026-12-07): presence share toward the 35 majors (clarityLift); ballads keep their darkness
+  if (!ballad) clarityLift(d.loudSpec, p, d.fs || 44100, why, d.clarShares);
+  else why('clarity', tr('バラード → 輪郭（2〜8 kHz）の持ち上げなし', 'Ballad → no outline (2–8 kHz) lift'));
   // section-only low-band cuts: a low band that rises > SEC_RISE dB over the song's own median for >= SEC_MIN s
   // (2 of 3 windows) is cut there by (rise - SEC_RISE), at most SEC_CAP, never below the majors' minimum share.
   // Automated on the timeline with SEC_FADE s crossfades (playback and export).
@@ -310,6 +318,82 @@ const HF_HIT_LO = 0.5, HF_HIT_HI = 3; // % of 10 ms blocks over 2 dB: below LO �
 // softening: kick crest drop per dB of negative attack on loudness-locked masters (2026-11-30: -6 dB -> -0.54 / -0.51 dB
 // on two songs, so ~0.09), at most -KICK_SOFT_MAX
 export const KICK_SOFT_EFF = 0.09, KICK_SOFT_MAX = 4;
+// Clarity lift (2026-12-07, プリン 「明瞭さがメジャーより小さい、フィルターがかかってる感じ」). The local chain (chain_j
+// presence.py, approved F) found Suno sources far under the majors at 2-8 kHz; source-relative fixes alone were
+// 「そこまで差は感じない」. Static bells at CLAR_LO_HZ / CLAR_HI_HZ, placed before the dyn bells (resonance / de-ess / bright
+// bells and the later >5 kHz checks still act on what the lift brings up).
+// Measured as a share of 250 Hz-16 kHz, not of the whole song (2026-12-07.2, user OK): as a share of the total, a
+// bass-heavy song (house, hip-hop) looks short of outline only because its lows fill the total (hip-hop majors' 2-4 kHz
+// share is 5.6 dB under the 35's median), so it would be lifted for nothing; without the lows the gap is 1.5 dB.
+// (Against the 500-1000 Hz mids was tried first: a boxy song like プリン then asked for 4 dB more 4-8 kHz than the
+// approved sound.) Aims (35 majors, per-song): 1-2k and 2-4k -> P50, 4-8k -> P10 (the band Suno grain sits in).
+// Only a shortfall over CLAR_DEAD starts a lift (small genre differences are left alone); lift only, capped.
+export const CLAR_AIM = { '1000-2000': -6.8, '2000-4000': -9.1, '4000-8000': -16.9 }, CLAR_LO_MAX = 6, CLAR_HI_MAX = 5, CLAR_DEAD = 1;
+const CLAR_MID = '250-16000'; // the reference total (lows below 250 Hz left out)
+export function clarityShares(spec, p, fs) {
+  const e = { all: 0, [CLAR_MID]: 0, '1000-2000': 0, '2000-4000': 0, '4000-8000': 0 };
+  spec.hz.forEach((f, i) => {
+    if (f < 20 || f >= 16000) return;
+    // the clarity bells are not in boostAt (they run pre-chain on tonal bins): add their full curve for the prediction
+    const cl = (p.clarLoDb ? magDb(design('peaking', fs, CLAR_LO_HZ, 0.8, p.clarLoDb), f, fs) : 0) + (p.clarHiDb ? magDb(design('peaking', fs, CLAR_HI_HZ, 0.9, p.clarHiDb), f, fs) : 0);
+    const v = 10 ** ((spec.db[i] + boostAt(p, f, fs) + cl) / 10); e.all += v;
+    if (f >= 250) e[CLAR_MID] += v;
+    if (f >= 1000 && f < 2000) e['1000-2000'] += v;
+    else if (f >= 2000 && f < 4000) e['2000-4000'] += v; else if (f >= 4000 && f < 8000) e['4000-8000'] += v;
+  });
+  const o = {}; for (const k of [CLAR_MID, ...Object.keys(CLAR_AIM)]) o[k] = 10 * Math.log10(e[k] / e.all); return o;
+}
+// band share of 250 Hz-16 kHz (dB)
+export function clarityRel(s) {
+  if (!s || s[CLAR_MID] == null) return null;
+  const o = {}; for (const k of Object.keys(CLAR_AIM)) o[k] = s[k] - s[CLAR_MID]; return o;
+}
+// meas = the source's shares measured like the majors (analyze.bandShares); the 1/6-oct loud spectrum only predicts the
+// change a lift makes (its frames are normalised one by one, so its own shares sit a few dB off the majors' method).
+export function clarityLift(spec, p, fs, why, meas) {
+  if (!spec || !spec.hz || !spec.hz.length) return;
+  const base = clarityShares(spec, p, fs), off = {};
+  for (const k of Object.keys(base)) off[k] = meas && meas[k] != null ? meas[k] - base[k] : 0;
+  const rel = (q) => { const s = clarityShares(spec, q, fs); for (const k in s) s[k] += off[k]; return clarityRel(s); };
+  const r0 = rel(p);
+  const shortLo = Math.max(CLAR_AIM['2000-4000'] - r0['2000-4000'], CLAR_AIM['1000-2000'] - r0['1000-2000']), shortHi = CLAR_AIM['4000-8000'] - r0['4000-8000'];
+  let lo = 0, hi = 0;
+  const useLo = shortLo > CLAR_DEAD, useHi = shortHi > CLAR_DEAD;
+  for (let it = 0; it < 40 && (useLo || useHi); it++) {
+    const r = rel({ ...p, clarLoDb: lo, clarHiDb: hi });
+    const dLo = useLo ? Math.max(0, CLAR_AIM['2000-4000'] - r['2000-4000'], CLAR_AIM['1000-2000'] - r['1000-2000']) : 0, dHi = useHi ? Math.max(0, CLAR_AIM['4000-8000'] - r['4000-8000']) : 0;
+    if (dLo < 0.1 && dHi < 0.1) break;
+    lo = Math.min(CLAR_LO_MAX, lo + 0.5 * dLo); hi = Math.min(CLAR_HI_MAX, hi + 0.5 * dHi);
+  }
+  p.clarLoDb = +lo.toFixed(1); p.clarHiDb = +hi.toFixed(1); p.clarUse = { lo: useLo, hi: useHi };
+  const r1 = rel(p), f1 = (v) => v.toFixed(1);
+  const list = (r) => Object.keys(CLAR_AIM).map((k) => `${k} ${f1(r[k])}`).join(' / ');
+  if (p.clarLoDb >= 0.3 || p.clarHiDb >= 0.3) why('clarity', tr(
+    `輪郭の帯域（大きい場面、250 Hz 以上に占める割合 ${list(r0)} dB）がメジャー 35 曲の目標（${list(CLAR_AIM)} dB）より ${CLAR_DEAD} dB 以上少ない → ${CLAR_LO_HZ / 1000} kHz を +${p.clarLoDb} dB、${CLAR_HI_HZ / 1000} kHz を +${p.clarHiDb} dB（抑える処理より前で持ち上げ）→ ${list(r1)} dB`,
+    `Outline bands (loud parts, share of 250 Hz+: ${list(r0)} dB) are over ${CLAR_DEAD} dB under the 35 majors' aim (${list(CLAR_AIM)} dB) → +${p.clarLoDb} dB at ${CLAR_LO_HZ / 1000} kHz, +${p.clarHiDb} dB at ${CLAR_HI_HZ / 1000} kHz (lifted before the taming stages) → ${list(r1)} dB`));
+  else why('clarity', tr(`輪郭の帯域（250 Hz 以上に占める割合 ${list(r0)} dB）はメジャーの目標から ${CLAR_DEAD} dB 以内 → 持ち上げなし`, `Outline bands (share of 250 Hz+: ${list(r0)} dB) are within ${CLAR_DEAD} dB of the majors' aim → no lift`));
+}
+
+// Re-measure on the finished master (release rule 2): the lift was solved before the bells, glue, colour and limiter, and
+// on the full curve while tonallift.js lifts only the tonal bins. So the fit goes both ways for a band that was lifted
+// (clarUse): by (aim - measured) x CLAR_EFF, within 0..cap; 1-2 kHz may go up to its P90 (CLAR_12_TOP).
+export const CLAR_EFF = 1.4, CLAR_12_TOP = -4.9; // 1-2 kHz P90 of the 35 (share of 250-16k): the 2.8k bell may push it up to there
+export function trimClarity(auto, m) {
+  const r = clarityRel(m);
+  if (!r) return auto;
+  const p = structuredClone(auto.params), lo0 = p.clarLoDb, hi0 = p.clarHiDb;
+  const use = p.clarUse || { lo: lo0 > 0, hi: hi0 > 0 };
+  const top12 = r['1000-2000'] - CLAR_12_TOP, dLo = Math.max(r['2000-4000'] - CLAR_AIM['2000-4000'], top12 > 0 ? top12 : -Infinity), dHi = r['4000-8000'] - CLAR_AIM['4000-8000'];
+  if (use.lo && Math.abs(dLo) > 0.3) p.clarLoDb = +Math.min(CLAR_LO_MAX, Math.max(0, lo0 - dLo * CLAR_EFF)).toFixed(1);
+  if (use.hi && Math.abs(dHi) > 0.3) p.clarHiDb = +Math.min(CLAR_HI_MAX, Math.max(0, hi0 - dHi * CLAR_EFF)).toFixed(1);
+  const dec = { ...auto.decisions, clarMasterRel: r };
+  if (p.clarLoDb === lo0 && p.clarHiDb === hi0) return { ...auto, decisions: dec };
+  const f1 = (v) => v.toFixed(1);
+  return { ...auto, decisions: dec, params: p, reasons: [...auto.reasons, { key: 'clarityTrim', text: tr(
+    `仕上がりで測り直して輪郭の帯域を目標に合わせる（250 Hz 以上に占める割合 2〜4k ${f1(r['2000-4000'])} / 4〜8k ${f1(r['4000-8000'])} dB）→ 持ち上げを ${CLAR_LO_HZ / 1000} kHz +${p.clarLoDb} dB、${CLAR_HI_HZ / 1000} kHz +${p.clarHiDb} dB に`,
+    `Re-measured on the finished master, outline bands fitted to the aim (share of 250 Hz+: 2–4k ${f1(r['2000-4000'])} / 4–8k ${f1(r['4000-8000'])} dB) → lift set to +${p.clarLoDb} dB at ${CLAR_LO_HZ / 1000} kHz, +${p.clarHiDb} dB at ${CLAR_HI_HZ / 1000} kHz`) }] };
+}
+
 // low-mids (125-500 Hz) minus presence (1-4 kHz), loud 30 %: p10/p90 of the 35 reference songs (dB)
 export const MUD_RANGE = [-1.3, 8.1], MUD_CAP = 2;
 export function lowMidOverPresence(bands) {
@@ -748,8 +832,18 @@ export function tameLow(auto, lh, spec) {
   if (g > -0.2) return out;
   p.bassHz = hz; p.bassDb = +(g0 + g).toFixed(1);
   out.decisions.lowCutDb = g;
+  // 2026-12-07 (プリン: 20-60 Hz 3.4 dB under the majors' median, the 200 Hz shelf took another 1 dB off it): the cut is for
+  // 60-250 Hz over the median; a sub already under it gets what the shelf takes at 40 Hz back (bell 40 Hz Q1.2, at most
+  // +LH_CAP), when the low bell is free.
+  let subBack = 0;
+  if (ov[0] < 0 && !(p.lowDb > 0)) {
+    const at40 = magDb(design('lowshelf', 44100, hz, 0.7071, p.bassDb), 40, 44100) - (g0 ? magDb(design('lowshelf', 44100, hz, 0.7071, g0), 40, 44100) : 0);
+    subBack = +Math.min(LH_CAP, Math.max(0, -at40)).toFixed(1);
+    if (subBack >= 0.3) { p.lowHz = 40; p.lowDb = subBack; out.decisions.subBackDb = subBack; }
+  }
   const text = tr(`仕上がりの低域/高域の比（曲全体の 20–250 Hz と 4–16 kHz）${lh.toFixed(1)} dB が基準の範囲の上限（${top} dB）より ${over.toFixed(1)} dB 多い → ${hz} Hz 以下のシェルフを ${g} dB（最大 −${LH_CAP}）`,
-    `The master's low/high ratio (whole song, 20–250 Hz over 4–16 kHz) ${lh.toFixed(1)} dB is ${over.toFixed(1)} dB over the reference range's top (${top} dB) → shelf below ${hz} Hz ${g} dB (at most −${LH_CAP})`);
+    `The master's low/high ratio (whole song, 20–250 Hz over 4–16 kHz) ${lh.toFixed(1)} dB is ${over.toFixed(1)} dB over the reference range's top (${top} dB) → shelf below ${hz} Hz ${g} dB (at most −${LH_CAP})`)
+    + (p.lowHz === 40 && p.lowDb === subBack && subBack >= 0.3 ? tr(`。20–60 Hz は中央値より ${(-ov[0]).toFixed(1)} dB 少ないので、40 Hz を +${subBack} dB 戻す`, `; 20–60 Hz is ${(-ov[0]).toFixed(1)} dB under the median, so +${subBack} dB back at 40 Hz`) : '');
   return { ...out, params: p, reasons: [...auto.reasons, { key: 'bassDb', text }] };
 }
 // Change (dB) in the 20-250 Hz over 4-16 kHz ratio of a spectrum when the low shelf at hz goes from g0 to g0 + g dB.

@@ -2,16 +2,17 @@
 // High-level engine API shared by the browser worker and the Node harness.
 import { resample } from './resample.js';
 import { renderOffline, renderLimiter, boostAt } from './chain.js';
-import { diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd, lowHigh } from './analyze.js';
+import { bandShares, CLAR_BANDS, diagnose, ltas, bandEnvelope, calibrateThreshold, punchMakeup, airShare, topSurge, hfPeaks, glueLevels, calibrateGlue, hfLoud, kickCrest, microCrest, abruptEnd, lowHigh } from './analyze.js';
 import { Space } from './color.js';
 import { Biquad } from './filters.js';
 import { toneScan } from './tonelines.js';
 import { hfHitShare, kickHits } from './dynamics.js';
 import { lineCeiling } from './lineceil.js';
 import { gloss } from './gloss.js';
+import { tonalLift, noiseShare } from './tonallift.js';
 import { lowDrift, fixDrift, bandMap, DRIFT_SEVERE } from './lowdrift.js';
 import { tr } from './i18n.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
+import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimClarity, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -62,7 +63,7 @@ export class Session {
     const dm = p.off && p.off.drift ? 0 : (p.driftMix ?? 0) / 100;
     const moves = dm > 0 ? (this.diag && this.diag.lowDrift ? this.diag.lowDrift : lowDrift(this.srcL, this.srcR, this.fs)).moves : [];
     const full = moves.length ? `${key}|d${dm}` : key;
-    if (full === this.lineKey) return;
+    if (full === this.lineKey && !(p.clarLoDb > 0 || p.clarHiDb > 0)) return;
     const cache = this.lineCache ||= new Map();
     let o = amount > 0 ? cache.get(key) : base;
     if (!o) o = lineCeiling(base.L, base.R, this.fs, { lineDb, amount }, onProgress);
@@ -76,7 +77,18 @@ export class Session {
       dc.delete(full); dc.set(full, d); if (dc.size > 2) dc.delete(dc.keys().next().value);
       o = d;
     }
-    this.L = o.L; this.R = o.R; this.lineKey = full;
+    // clarity lift on the tonal bins (tonallift.js), last before the chain
+    const tl = p.off && p.off.tone ? 0 : 1, cl = tl ? (p.clarLoDb || 0) : 0, ch = tl ? (p.clarHiDb || 0) : 0;
+    const tkey = cl > 0 || ch > 0 ? `${full}|t${cl}|${ch}` : full;
+    if (tkey === this.lineKey) return;
+    if (tkey !== full) {
+      const tc = this.tonalCache ||= new Map();
+      let t = tc.get(tkey);
+      if (!t) t = tonalLift(o.L, o.R, this.fs, cl, ch, onProgress, this.srcNoiseShare ??= noiseShare(this.srcL, this.srcR, this.fs));
+      tc.delete(tkey); tc.set(tkey, t); if (tc.size > 2) tc.delete(tc.keys().next().value);
+      o = t;
+    }
+    this.L = o.L; this.R = o.R; this.lineKey = tkey;
     this.preKey = ''; if (this.exCache) this.exCache = {};
   }
   // What the late low-end control finds and would do with these params (also while it is switched off).
@@ -124,6 +136,7 @@ export class Session {
       [tr('シャリシャリした線（8〜16k）', 'shrill tone lines (8-16k)'), (a) => pinTen(a, this.diag.tenLines, this.diag.tenSecLines)],
       [tr('10k 付近の痛さ', '10k harshness'), (a) => (a.decisions.tenLines ? a : tameTen(a, this.diag.loudSpec, this.fs))],
       ...[0, 1].map(() => [tr('高域の持ち上げすぎ', 'high lift, on the finished master'), (a, p) => (a.decisions.liftAimDb != null ? trimLift(a, this.masterHf(p), this.diag.loudSpec) : a)]),
+      ...[0, 1].map(() => [tr('輪郭の持ち上げすぎ', 'outline lift, on the finished master'), (a, p) => (a.params.clarLoDb > 0 || a.params.clarHiDb > 0 ? trimClarity(a, this.masterClarity(p)) : a)]),
     ];
     const T = checks.length + 1;
     const say = (i, text) => (f) => onProgress((i + Math.min(1, Math.max(0, f))) / T, `${tr('自動設定', 'Auto')} ${i + 1}/${T}${tr('：', ': ')}${text}`);
@@ -230,6 +243,14 @@ export class Session {
     const o = renderLimiter(this.pre.L, this.pre.R, this.fs, params), M = new Float32Array(o.L.length);
     for (let i = 0; i < M.length; i++) M[i] = 0.5 * (o.L[i] + o.R[i]);
     return hfLoud(M, this.fs);
+  }
+
+  // Outline band shares of the loudness-locked master (analyze.bandShares), for trimClarity.
+  masterClarity(params) {
+    if (preKey(params) !== this.preKey) throw new Error('masterClarity: run solveLoudness first');
+    const o = renderLimiter(this.pre.L, this.pre.R, this.fs, params), M = new Float32Array(o.L.length);
+    for (let i = 0; i < M.length; i++) M[i] = 0.5 * (o.L[i] + o.R[i]);
+    return bandShares(M, this.fs, CLAR_BANDS);
   }
 
   // Whole-song 20-250 Hz over 4-16 kHz (dB) of the loudness-locked master, as diagnose's lowHighRatioDb.
