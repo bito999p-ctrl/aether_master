@@ -17,7 +17,7 @@ const mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2
 const f1 = (v) => (+v).toFixed(1);
 
 // -> [{ id, level, why }] in REC_ITEMS order (level 0 rows have why '')
-export function recommendFixes(diag, dec, { genre = null } = {}) {
+export function recommendFixes(diag, dec, { genre = null, finished = false } = {}) {
   const out = Object.fromEntries(REC_ITEMS.map((id) => [id, { id, level: 0, why: '' }]));
   const put = (id, level, why) => { if (level > out[id].level) out[id] = { id, level, why }; };
 
@@ -56,7 +56,8 @@ export function recommendFixes(diag, dec, { genre = null } = {}) {
   }
   // シャリシャリ・ザラつき: a bright source (low/high balance under 10 dB)
   if (diag.lowHighRatioDb < 10) {
-    put('shimmer', diag.lowHighRatioDb < 7 ? 2 : 1, tr(`元の音源に高音が多め（低域との差 ${f1(diag.lowHighRatioDb)} dB）で、Suno 特有のシャリシャリ感が出やすい`, `The source is bright (low/high gap ${f1(diag.lowHighRatioDb)} dB) and prone to Suno's fizz`));
+    put('shimmer', diag.lowHighRatioDb < 7 ? 2 : 1, finished ? tr(`仕上がりで高音が多め（低域との差 ${f1(diag.lowHighRatioDb)} dB）で、Suno 特有のシャリシャリ感が出やすい`, `The finished sound is bright (low/high gap ${f1(diag.lowHighRatioDb)} dB) and prone to Suno's fizz`)
+      : tr(`元の音源に高音が多め（低域との差 ${f1(diag.lowHighRatioDb)} dB）で、Suno 特有のシャリシャリ感が出やすい`, `The source is bright (low/high gap ${f1(diag.lowHighRatioDb)} dB) and prone to Suno's fizz`));
   }
   // 後半の低音補正: only growth of existing lows; a newly entering low layer may be arranged, so never recommended
   const d = diag.lowDrift;
@@ -65,6 +66,26 @@ export function recommendFixes(diag, dec, { genre = null } = {}) {
     put('drift', d.severity >= DRIFT_SEVERE * 3 ? 2 : 1, tr(`${mm(first.t0)} ごろから低音（${Math.round(first.lo)}〜${Math.round(first.hi)} Hz）が増えていきます`, `From about ${mm(first.t0)} the lows (${Math.round(first.lo)}–${Math.round(first.hi)} Hz) build up`));
   }
   return REC_ITEMS.map((id) => out[id]);
+}
+
+// おすすめ judged on the finished sound (Session.recheck, 2026-12-09: 「調整後の音で判断してる？」「トーンのオンオフで
+// 変わるよね」). fin = { diag, dec } of the master for the settings as they are; levels = { id: level set now }.
+// natural stays on the source (the limiter always lowers the master's crest). A problem still there in the finished
+// sound → recommended one step over the level already set (at most 強); gone with a fix set → that level stays,
+// marked solved; gone with nothing set → not recommended. Without fin (not measured yet): the source rows.
+// -> [{ id, level, why, basis: 'source' | 'finished', solved? }]
+export function finishedFixes(diag, dec, fin, levels = {}, { genre = null } = {}) {
+  const src = recommendFixes(diag, dec, { genre });
+  if (!fin) return src.map((r) => ({ ...r, basis: 'source' }));
+  const m = recommendFixes(fin.diag, { ...dec, ...fin.dec }, { genre, finished: true });
+  return src.map((s, i) => {
+    if (s.id === 'natural') return { ...s, basis: 'source' };
+    const f = m[i], cur = levels[s.id] || 0;
+    if (f.level) return { id: s.id, level: cur ? Math.min(3, cur + 1) : f.level, basis: 'finished',
+      why: f.why + (cur >= 3 ? tr('（強でもまだ残っています）', ' (still there at Strong)') : cur ? tr('（いまの設定でもまだ残っています）', ' (still there with the current setting)') : '') };
+    if (cur && s.level) return { id: s.id, level: cur, basis: 'finished', solved: true, why: tr('仕上がりでは解消しています', 'Solved in the finished sound') };
+    return { id: s.id, level: 0, why: '', basis: 'finished' };
+  });
 }
 
 // -> { [moduleId]: { text, amount (0-100), measured } } for the params as they are now (switched-off modules: 0).

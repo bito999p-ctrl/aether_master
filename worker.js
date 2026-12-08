@@ -38,6 +38,9 @@ self.onmessage = (e) => {
     } else if (m.type === 'effects') {
       // what each module really changes (engine/session.js moduleEffects; about 10-20 s)
       post('effects', { key: m.key, fx: s.moduleEffects(m.params) });
+    } else if (m.type === 'recheck') {
+      // おすすめ on the finished sound (engine/session.js recheck; whole song, a few seconds; no progress bar)
+      post('rechecked', { key: m.key, fin: s.recheck(m.params) });
     } else if (m.type === 'drift') {
       post('drift', { key: m.key, rep: s.driftReport(m.params) });
     } else if (m.type === 'render') {

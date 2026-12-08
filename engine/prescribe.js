@@ -312,7 +312,7 @@ const BROAD_MARGIN = 2, BROAD_TOP_MARGIN = 1, BROAD_CAP = 2, BROAD_MIN = 0.5;
 const NOTE_CENTS = 20;
 const HARSH_GROWTH = 6, BASS_CAP = 1.5;
 const SECTION_RANGE = [2.39, 8.81], GLUE_CAP = 2.5; // section-loudness spread p10/p90 of the reference masters (dB)
-const KICK_RANGE = [8.21, 12.17], PUNCH_PER_UNIT = 0.05; // kick crest p10/p90 of the reference masters (dB)
+export const KICK_RANGE = [8.21, 12.17], PUNCH_PER_UNIT = 0.05; // kick crest p10/p90 of the reference masters (dB)
 const HF_SOFT_DB = 4; // cymbal-attack softener, max dB per hit (user's pick of the 2026-12-01 trials)
 const HF_HIT_LO = 0.5, HF_HIT_HI = 3; // % of 10 ms blocks over 2 dB: below LO → off, from HI → HF_SOFT_DB
 // softening: kick crest drop per dB of negative attack on loudness-locked masters (2026-11-30: -6 dB -> -0.54 / -0.51 dB

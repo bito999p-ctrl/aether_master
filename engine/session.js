@@ -12,7 +12,7 @@ import { gloss } from './gloss.js';
 import { tonalLift, noiseShare } from './tonallift.js';
 import { lowDrift, fixDrift, bandMap, DRIFT_SEVERE } from './lowdrift.js';
 import { tr } from './i18n.js';
-import { prescribe, applyPrefs, tameAir, liftHigh, trimLift, trimClarity, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
+import { prescribe, lowMidOverPresence, KICK_RANGE, MUD_RANGE, applyPrefs, tameAir, liftHigh, trimLift, trimClarity, trimBright, tameKick, tameLow, restHighBells, pinTen, tameTen, PIN_LO, PIN_HI, AIR_CAP, SPIKE_CAP, TOP_CAP, CRASH_CAP, HAT_CAP } from './prescribe.js';
 import { kPower100ms, integratedFromPowers, integrated, truePeakDb } from './loudness.js';
 
 const preKey = (params) => JSON.stringify({ ...params, driveDb: 0, targetLufs: 0, ceilingDb: 0, limRelease: 0, endTail: 0 });
@@ -452,6 +452,35 @@ export class Session {
     const fin = render(params, 'full');
     fx.loud = +Math.max(0, integrated(base.L, base.R, fs) + (params.driveDb ?? 0) - integrated(fin.L, fin.R, fs)).toFixed(1);
     return fx;
+  }
+
+  // The measurements recommendFixes reads, on the finished sound for these params (2026-12-09, user: 「おすすめ、
+  // 調整後の音で判断してる？」「トーンのオンオフで変わるよね」): the whole song through the chain and the limiter,
+  // then diagnose. Kick hits and the kick crest are read before the limiter (the hits that push it). The
+  // whole-song pre-limiter render is kept as the solve cache. -> { diag, dec } in the shape recommendFixes takes.
+  recheck(params, onProgress = () => {}) {
+    this.ensureLine(params);
+    const key = preKey(params);
+    if (key !== this.preKey) {
+      this.pre = renderOffline(this.L, this.R, this.fs, params, { stage: 'pre', onProgress: (f) => onProgress(0.5 * f) });
+      this.preKey = key;
+      this.preLufs = integrated(this.pre.L, this.pre.R, this.fs);
+    }
+    const o = renderLimiter(this.pre.L, this.pre.R, this.fs, params);
+    const d = diagnose(o.L, o.R, this.fs, (f) => onProgress(0.5 + 0.35 * f));
+    const Mp = new Float32Array(this.pre.L.length);
+    for (let i = 0; i < Mp.length; i++) Mp[i] = 0.5 * (this.pre.L[i] + this.pre.R[i]);
+    d.kickHits = kickHits(Mp, this.fs);
+    d.lowDrift = lowDrift(o.L, o.R, this.fs);
+    onProgress(1);
+    const kc = kickCrest(Mp, this.fs), sec = d.sectionLufs.length ? [...d.sectionLufs].sort((x, y) => x - y) : [d.lufs];
+    const q = (p) => sec[Math.round((p / 100) * (sec.length - 1))]; // as prescribe.js pct()
+    const mud = d.excess ? lowMidOverPresence(d.excess.bands) : null;
+    const growthHigh = Math.max(...Object.entries(d.growth).filter(([k]) => +k.split('-')[0] >= 4500).map(([, v]) => v));
+    const dec = { muddy: mud != null && mud - MUD_RANGE[1] >= 0.3, lowMidOverPresDb: mud, kickStrong: kc != null && kc - KICK_RANGE[1] >= 0.1,
+      highGrowthDb: +growthHigh.toFixed(1), sectionSpreadDb: +(q(95) - q(5)).toFixed(1) };
+    const { sectionLufs, ...rest } = d;
+    return { diag: rest, dec };
   }
 
   // Final render with a true-peak safety pass (like chain_j.limit()).

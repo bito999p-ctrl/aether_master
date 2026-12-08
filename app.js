@@ -1,7 +1,7 @@
 // UI: decode -> worker (analyze / auto / loudness lock / export) + worklet (live preview).
 import { learnPrefs } from './engine/prescribe.js';
 import { GROUPS, DYN_ROWS } from './engine/controls.js';
-import { moduleSummaries, recommendFixes } from './engine/recommend.js';
+import { moduleSummaries, finishedFixes, REC_ITEMS } from './engine/recommend.js';
 import { MasterChain, DEFAULTS } from './engine/chain.js';
 import { Spectrum } from './spectrum.js';
 import { EqGraph, BAND_COL } from './eqgraph.js';
@@ -71,6 +71,7 @@ function onWorker(m) {
     if (!(start.driftMix > 0)) Object.assign(start, { driftMix: 100, off: { drift: true } });
     if (!(start.kickMix > 0)) { start.kickMix = 60; start.off = { ...start.off, kick: true }; } // kick control: always there, off until the user wants it
     driftRep = null; driftKey = '';
+    fin = null; finKey = ''; finWant = '';
     cur = structuredClone(start); solvedAt = targetKey();
     spiceLv = {}; spiceStack = {}; genre = null; history = []; $('undo').disabled = true;
     buildUI(m.auto); renderSpices(); spiceMsg('');
@@ -86,6 +87,11 @@ function onWorker(m) {
     fxBusy = false; busy(null); $('measureFx').disabled = false;
     if (m.key === fxKeyOf()) { lastFx = m.fx; fxKey = m.key; status(`${fileName} — ${tr('効き量を実測しました', 'effects measured')}`); }
     showSums();
+  } else if (m.type === 'rechecked') {
+    finBusy = false;
+    if (m.key === finWant) { fin = m.fin; finKey = m.key; }
+    renderFixCard();
+    if (fxKeyOf() !== finKey) scheduleRecheck(300);
   } else if (m.type === 'drift') {
     if (m.key === driftKey) { driftRep = m.rep; showDrift(); }
   } else if (m.type === 'solved') {
@@ -135,6 +141,7 @@ function pushParams() {
   eqChain.setParams(cur);
   spec.setEq((f) => eqChain.staticGainAt(f));
   showSums();
+  scheduleRecheck();
 }
 
 // ------------------------------------------------------------------ transport / A-B
@@ -666,7 +673,24 @@ function setFixLevel(id, n) {
     }
   }
 }
-const fixRecs = () => recommendFixes(diag, lastAuto.decisions, { genre: genre?.id ?? null });
+// おすすめ on the finished sound (Session.recheck): measured again ~1.5 s after the settings settle; until the new
+// result is back the last one stays, marked 測り直し中 (2026-12-09)
+let fin = null, finKey = '', finBusy = false, finTimer = 0, finWant = '';
+const finFresh = () => !!fin && finKey === fxKeyOf();
+const fixRecs = () => finishedFixes(diag, lastAuto.decisions, fin, Object.fromEntries(REC_ITEMS.map((id) => [id, fixLevel(id)])), { genre: genre?.id ?? null });
+function scheduleRecheck(delay = 1500) {
+  if (!cur || !diag) return;
+  clearTimeout(finTimer);
+  finTimer = setTimeout(() => {
+    if (solveBusy || fxBusy || finBusy) return scheduleRecheck(800);
+    const key = fxKeyOf();
+    if (key === finKey) return renderFixCard();
+    finBusy = true; finWant = key;
+    worker.postMessage({ type: 'recheck', key, params: cur });
+  }, delay);
+  if (finFresh() !== shownFresh) renderFixCard();
+}
+let shownFresh = false;
 function pickFix(id, n) {
   if (fixLevel(id) === n) return;
   snapshot(); setFixLevel(id, n);
@@ -682,12 +706,15 @@ function applyRecs() {
   afterSpice(tr('おすすめどおりにしました', 'Set as suggested'));
 }
 function renderFixCard() {
-  const recs = fixRecs(), guess = guessGenre(diag, lastAuto.decisions), recN = recs.filter((r) => r.level).length;
-  const pending = recs.some((r) => r.level && fixLevel(r.id) < r.level);
+  const recs = fixRecs(), guess = guessGenre(diag, lastAuto.decisions), recN = recs.filter((r) => r.level && !r.solved).length;
+  const fresh = shownFresh = finFresh(), pending = fresh && recs.some((r) => r.level && fixLevel(r.id) < r.level);
+  const basis = fresh ? tr('仕上がりの音（いまの設定）で判断しています', 'Judged on the finished sound (current settings)')
+    : fin ? tr('設定が変わったので、仕上がりを測り直しています…', 'Settings changed: measuring the finished sound again…')
+      : tr('元の音源で判断しています。仕上がりの音を測っています…', 'Judged on the source. Measuring the finished sound…');
   const box = $('fixCard');
   box.innerHTML = `<div class="shead"><div><h2>${tr('この曲へのおすすめ', 'Suggestions for this song')}</h2><p class="lead">${recN
     ? tr(`解析して、効きそうなものを ${recN} つ選びました。ほかの項目も自由に調整できます`, `From the analysis, ${recN} that should help. The others are yours to set too`)
-    : tr('自動設定でバランスは取れています。気になる所だけ調整してください', 'The auto settings are already balanced. Adjust only what bothers you')}</p></div><span class="grow"></span>`
+    : tr('自動設定でバランスは取れています。気になる所だけ調整してください', 'The auto settings are already balanced. Adjust only what bothers you')}</p><p class="lead basis${fresh ? '' : ' wait'}">${basis}</p></div><span class="grow"></span>`
     + `<button class="sm" id="applyRecs" ${pending ? '' : 'disabled'}>${tr('おすすめどおりにする', 'Set as suggested')}</button></div>`
     + `<div class="genreRow">${tr('ジャンル', 'Genre')}<select id="genreSel"><option value="">${tr('指定なし（自動設定のまま）', 'None (auto settings)')}</option>${GENRES.map((g) => `<option value="${g.id}" ${genre?.id === g.id ? 'selected' : ''}>${g.id === guess ? '★ ' : ''}${g.label}</option>`).join('')}</select><span class="gh"></span></div>`;
   const g = GENRES.find((x) => x.id === (genre?.id ?? guess));
@@ -699,8 +726,8 @@ function renderFixCard() {
   for (const row of FIX_ROWS) {
     const r = recs.find((x) => x.id === row.id) || { level: 0, why: '' }, lv = fixLevel(row.id);
     const el = document.createElement('div');
-    el.className = 'frow' + (r.level ? ' rec' : '') + (lv ? ' set' : '');
-    el.innerHTML = `<div class="t"><b>${r.level ? `<span class="badge">${tr(`おすすめ・${LV_NAMES[r.level]}`, `Suggested · ${LV_NAMES[r.level]}`)}</span>` : ''}${row.label}</b><div class="d">${row.hint}</div>${r.why ? `<div class="why">${r.why}</div>` : ''}</div>`;
+    el.className = 'frow' + (r.level ? ' rec' : '') + (lv ? ' set' : '') + (r.solved ? ' solved' : '');
+    el.innerHTML = `<div class="t"><b>${r.level ? `<span class="badge">${r.solved ? tr(`${LV_NAMES[r.level]}で解消`, `Solved at ${LV_NAMES[r.level]}`) : tr(`おすすめ・${LV_NAMES[r.level]}`, `Suggested · ${LV_NAMES[r.level]}`)}</span>` : ''}${row.label}</b><div class="d">${row.hint}</div>${r.why ? `<div class="why">${r.why}</div>` : ''}</div>`;
     const seg = Object.assign(document.createElement('div'), { className: 'lvseg' });
     seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', row.label);
     LV_NAMES.forEach((name, i) => {
