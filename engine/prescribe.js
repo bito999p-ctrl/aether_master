@@ -326,9 +326,11 @@ export const KICK_SOFT_EFF = 0.09, KICK_SOFT_MAX = 4;
 // bass-heavy song (house, hip-hop) looks short of outline only because its lows fill the total (hip-hop majors' 2-4 kHz
 // share is 5.6 dB under the 35's median), so it would be lifted for nothing; without the lows the gap is 1.5 dB.
 // (Against the 500-1000 Hz mids was tried first: a boxy song like プリン then asked for 4 dB more 4-8 kHz than the
-// approved sound.) Aims (35 majors, per-song): 1-2k and 2-4k -> P50, 4-8k -> P10 (the band Suno grain sits in).
+// approved sound.) Aims (35 majors, per-song): 1-2k -> P50, 2-4k and 4-8k -> P10 (2-4k was P50 until 2026-12-08) (the band Suno grain sits in).
 // Only a shortfall over CLAR_DEAD starts a lift (small genre differences are left alone); lift only, capped.
-export const CLAR_AIM = { '1000-2000': -6.8, '2000-4000': -9.1, '4000-8000': -16.9 }, CLAR_LO_MAX = 6, CLAR_HI_MAX = 5, CLAR_DEAD = 1;
+// 2026-12-08.1 (port of the local chain's J, user: 「J版は良く聞こえていい、こっちで正解」 on プリン and both クリームソーダ):
+// 2-4k aim P50 -9.1 -> P10 -12.0. Local H at P50 was 「高音のキンキン」, a mid aim still read 「少し機械っぽい」; P10 = J.
+export const CLAR_AIM = { '1000-2000': -6.8, '2000-4000': -12.0, '4000-8000': -16.9 }, CLAR_LO_MAX = 6, CLAR_HI_MAX = 5, CLAR_DEAD = 1;
 const CLAR_MID = '250-16000'; // the reference total (lows below 250 Hz left out)
 export function clarityShares(spec, p, fs) {
   const e = { all: 0, [CLAR_MID]: 0, '1000-2000': 0, '2000-4000': 0, '4000-8000': 0 };

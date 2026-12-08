@@ -212,7 +212,8 @@ function progress(f) { $('prog').style.width = f == null ? '0' : `${Math.round(f
 // Each module is a card with its own colour, a live meter where there is one, and a reset.
 const MODS = {
   dyn: { id: 'dyn', color: '#ff6b9a', sub: tr('大きい瞬間だけ効くEQと、金物の立ち上がり丸め。赤いバーが今効いている量', 'EQ that acts only at loud moments, plus the cymbal attack softener. The red bar shows how much it is working now') },
-  [tr('トーン', 'Tone')]: { id: 'tone', color: '#62d98b', sub: tr('曲全体の音色（常にかかるEQ）', 'Overall tone (always-on EQ)') },
+  [tr('トーン', 'Tone')]: { id: 'tone', color: '#62d98b', sub: tr('曲全体の音色（常にかかるEQ、輪郭の持ち上げ込み）', 'Overall tone (always-on EQ, outline lift included)'),
+    hint: tr('ON：メジャーに寄せる ／ OFF：原曲を活かす', 'ON: toward the majors / OFF: keep the source') },
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)')]: { id: 'eq', title: tr('手動EQ', 'Manual EQ'), color: '#c58bff', sub: tr('特定の帯域をピンポイントで削る・足す', 'Cut or boost a specific band precisely'), wide: true },
   [tr('後半の低音補正', 'Late low-end control')]: { id: 'drift', title: tr('後半の低音補正', 'Late low-end control'), color: '#ffc38a', wide: true, sub: tr('後半で低音だけが大きくなる曲の、増えた低音だけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the lows that grow late in the song. Compare with the switch') },
   [tr('磨き上げ（高域のざらつきをならす）', 'Polish (smooths a grainy top)')]: { id: 'gloss', title: tr('磨き上げ', 'Polish'), color: '#e6b8ff', sub: tr('配信・生成音源の高域のざらつき（チリチリ・シュワシュワ）を周波数ごとにならし、なめらかにする。音の明るさは変えない（反映に十数秒）', 'Evens out the grainy, chirpy top of streamed or AI-generated audio, bin by bin, for a smoother, glossier sound. Does not change the brightness (takes some seconds)') },
@@ -232,7 +233,7 @@ function makeModule(parent, meta, fallbackTitle) {
   const el = document.createElement('section');
   el.className = 'mod' + (meta.wide ? ' wide' : '');
   el.style.setProperty('--mc', meta.color);
-  el.innerHTML = `<header>${meta.id ? `<button class="pwr" role="switch" title="${tr('このモジュールをON／OFF（OFFで素通し）', 'Turn this module on/off (off = bypass)')}"></button>` : '<i class="led"></i>'}<div class="mt"><b>${meta.title || fallbackTitle}</b><small>${meta.sub}</small></div>`
+  el.innerHTML = `<header>${meta.id ? `<button class="pwr" role="switch" title="${tr('このモジュールをON／OFF（OFFで素通し）', 'Turn this module on/off (off = bypass)')}"></button>` : '<i class="led"></i>'}<div class="mt"><b>${meta.title || fallbackTitle}${meta.hint ? `<em class="mhint">${meta.hint}</em>` : ''}</b><small>${meta.sub}</small></div>`
     + (meta.meter ? '<div class="mm"><span class="k">GR</span><span class="bar"><i></i></span><span class="v">0.0</span></div>' : '')
     + `<button class="mreset" title="${tr('このモジュールをオートに戻す', 'Reset this module to auto')}">↺ ${tr('オート', 'Auto')}</button></header><div class="mbody"></div>`;
   parent.append(el);

@@ -26,7 +26,7 @@ const N = 4096, H = 1024, NB = N / 2 + 1, T0 = 3, TW = 6, OLA = 1.5; // sum of H
 // 2026-12-07 (user on プリン A, TMIN 0.54: 「0:49〜 ボーカルが強い所とオープンハイハットが機械音」): a partial floor leaves a
 // comb of gains across the bins (notes +6, the rest +3), heard on dense loud highs. A song whose noise share is at the
 // majors' median has nothing to keep down, so it gets the plain lift (TMIN 1, no comb); the floor falls to 0.2 at 0.25.
-const NF_MED = 0.22, NF_HI = 0.25, TMIN_HI = 1, TMIN_LO = 0.2;
+const NF_MED = 0.22, NF_HI = 0.25, TMIN_HI = 1, TMIN_LO = 0.2, TONAL_PLAIN = 0.8;
 // noise-like share of 3-8 kHz in the mid, every 4th frame (the scorecard's measure)
 export function noiseShare(L, R, fs) {
   const n = L.length, re = new Float64Array(N), im = new Float64Array(N), d = new Float64Array(NB), c = new Float64Array(NB + 1);
@@ -86,7 +86,10 @@ const DN_LO = 3000, DN_HI = 10000, DN_CAP = 4;
 // srcShare: the noise share of the song as given (session passes it: gloss / line raise it, プリン 0.225 -> 0.249)
 export function tonalLift(L, R, fs, lo, hi, onProgress = () => {}, srcShare = null) {
   const n = L.length, curve = clarCurve(lo, hi, fs), here = noiseShare(L, R, fs);
-  const den = TONAL.mode === 'denoise', TMIN = den ? 1 : tminFor(srcShare ?? here);
+  const den = TONAL.mode === 'denoise', t0 = den ? 1 : tminFor(srcShare ?? here);
+  // 2026-12-08.1 (local chain J): near the majors' median (floor >= TONAL_PLAIN) the lift is plain. A floor of ~0.9 left a
+  // comb of gains (notes vs the rest) that flickered: local G vs G0 flicker 0.2, J (plain) passes and was approved.
+  const TMIN = t0 >= TONAL_PLAIN ? 1 : t0;
   // noise reduction depth: nz * r / (nz * r + rest) = NF_MED  ->  r = NF_MED (1 - s) / (s (1 - NF_MED))
   const D = den && here > NF_MED ? Math.min(DN_CAP, -10 * Math.log10((NF_MED * (1 - here)) / (here * (1 - NF_MED)))) : 0;
   const dLo = Math.floor((DN_LO * N) / fs), dHi = Math.ceil((DN_HI * N) / fs);
