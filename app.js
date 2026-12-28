@@ -224,7 +224,7 @@ const MODS = {
   [tr('手動EQ（特定の帯域を削る・足す）', 'Manual EQ (cut or boost a band)')]: { id: 'eq', title: tr('手動EQ', 'Manual EQ'), color: '#c58bff', sub: tr('特定の帯域をピンポイントで削る・足す', 'Cut or boost a specific band precisely'), wide: true },
   [tr('後半の低音補正', 'Late low-end control')]: { id: 'drift', title: tr('後半の低音補正', 'Late low-end control'), color: '#ffc38a', wide: true, sub: tr('後半で低音だけが大きくなる曲の、増えた低音だけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the lows that grow late in the song. Compare with the switch') },
   [tr('磨き上げ（高域のざらつきをならす）', 'Polish (smooths a grainy top)')]: { id: 'gloss', title: tr('磨き上げ', 'Polish'), color: '#e6b8ff', sub: tr('配信・生成音源の高域のざらつき（チリチリ・シュワシュワ）を周波数ごとにならし、なめらかにする。音の明るさは変えない（反映に十数秒）', 'Evens out the grainy, chirpy top of streamed or AI-generated audio, bin by bin, for a smoother, glossier sound. Does not change the brightness (takes some seconds)') },
-  [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)')]: { id: 'line', title: tr('シャリシャリ取り', 'Tone-line cleaner'), color: '#9fd0ff', sub: tr('8〜16k になめらかな線を引き、上に出た所だけ削る（反映に十数秒）', 'Cuts only what stands above a smooth line at 8-16 kHz (takes some seconds)') },
+  [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)')]: { id: 'line', title: tr('シャリシャリ取り', 'Tone-line cleaner'), color: '#9fd0ff', sub: tr('8〜16k のキンキンした細い音だけを、なめらかな線まで削る（反映に十数秒）', 'Cuts only the shrill thin tones at 8-16 kHz down to a smooth line (takes some seconds)') },
   [tr('キックを抑える', 'Kick control')]: { id: 'kick', title: tr('キックを抑える', 'Kick control'), color: '#ff9f7a', wide: true, meter: 'kick', sub: tr('強すぎるキックだけを下げる。スイッチの ON / OFF で聴き比べ', 'Takes down only the kicks that are too strong. Compare with the ON / OFF switch') },
   [tr('パンチ', 'Punch')]: { id: 'punch', color: '#ff8a5b', sub: tr('キックとベースの立ち上がり', 'Attack of kick and bass') },
   [tr('グルー', 'Glue')]: { id: 'glue', color: '#58c4ff', sub: tr('全体をまとめるコンプ', 'Compressor that glues the mix together'), meter: 'glue' },
@@ -281,6 +281,8 @@ function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, 
   const fromPos = (x) => (log ? Math.round(min * Math.pow(max / min, x / 1000)) : x);
   const frac = (v) => Math.min(1, Math.max(0, (toPos(v) - toPos(min)) / (toPos(max) - toPos(min))));
   const zero = !log && min < 0 && max > 0 ? frac(0) : 0;
+  const onOff = !min && max === 1 && step === 1 && ((v) => (v ? tr('オン', 'On') : tr('オフ', 'Off'))); // a switch, not an amount
+  const autoTxt = onOff ? onOff(autoVal) : `${+(+autoVal).toFixed(2)}${unit}`;
   const row = document.createElement('div'); row.className = 'fd' + (why ? ' auto' : '');
   const top = document.createElement('div'); top.className = 'fd-top';
   let cb = null, gr = null;
@@ -292,7 +294,7 @@ function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, 
   const lab = Object.assign(document.createElement('span'), { className: 'l', textContent: label, title: tr(`${label}（ダブルクリックでオートに戻す）`, `${label} (double-click to reset to auto)`) + (why ? '\n\n' + tr('自動設定で変更: ', 'Set by the auto pass: ') + why : '') });
   top.append(lab);
   if (dyn) { gr = document.createElement('span'); gr.className = 'grb'; gr.innerHTML = '<i></i>'; top.append(gr); }
-  const reset = Object.assign(document.createElement('button'), { className: 'rs', textContent: '↺', title: tr(`オートに戻す（${+(+autoVal).toFixed(2)}${unit}）`, `Reset to auto (${+(+autoVal).toFixed(2)}${unit})`) });
+  const reset = Object.assign(document.createElement('button'), { className: 'rs', textContent: '↺', title: tr(`オートに戻す（${autoTxt}）`, `Reset to auto (${autoTxt})`) });
   const val = document.createElement('span'); val.className = 'val';
   top.append(reset, val);
   const trk = document.createElement('div'); trk.className = 'fd-trk';
@@ -301,6 +303,7 @@ function fader(mod, key, label, min, max, step, unit, get, set, autoVal, { log, 
   trk.append(input, tick);
   row.append(top, trk);
   const fmtV = (v) => {
+    if (onOff) return onOff(v);
     const s = +(+v).toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0);
     return `${zero > 0 && s > 0 ? '+' : ''}${s}${unit ? ' ' + unit : ''}`;
   };

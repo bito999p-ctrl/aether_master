@@ -157,7 +157,7 @@
   <tr><td>トーン</td><td>ローカット、低域シェルフ（周波数・量）、低域ベル（周波数・量）、こもり（周波数・量）、低中域のもたつき (160)、丸い輪郭 (1.3k)、とがり (3.8k)、高域シェルフ（周波数・量）、エア (16k)。シェルフの周波数は自動で曲ごとに決まります</td><td>曲全体の音色バランス（常にかかる EQ）。輪郭（2〜8 kHz）をメジャーの音域へ持ち上げる処理もここに含まれます。<strong>ON = メジャーの音域に寄せる／OFF = 原曲の音色を活かす</strong>。原音のノイズ（シャリシャリ・機械っぽい音）が目立つ曲は OFF を試してください</td></tr>
   <tr><td>手動 EQ</td><td>4 バンド（周波数・増減・幅 Q）</td><td>特定の帯域を削る・足す。EQ グラフ上で点をドラッグ（周波数・増減）、ホイールで幅、ダブルクリックでフラット</td></tr>
   <tr><td>磨き上げ</td><td>かける量（0〜150 %、最初は 100 %）</td><td>配信・AI 生成音源の高域にある、細かいざらつき（チリチリ・シュワシュワ）を周波数ごとにならして、なめらかにします（出っ張りを削り、へこみを埋める。形はそのまま）。音の明るさそのものは変えません。計算し直すので反映に十数秒かかります</td></tr>
-  <tr><td>シャリシャリ取り</td><td>線の高さ（-6〜+6 dB、低い＝深く）、削る量（0〜100 %）</td><td>8〜16 kHz になめらかな線を引き、そこから飛び出た所だけを線まで削ります（AI 音源に多い、鳴り続ける細い高音）。線を下げるほど深く、上げるほど弱く削ります。計算し直すので反映に十数秒かかります</td></tr>
+  <tr><td>シャリシャリ取り</td><td>線の高さ（-6〜+6 dB、低い＝深く）、削る量（0〜100 %）、細い音を全部削る（オフ／オン）</td><td>8〜16 kHz になめらかな線を引き、そこから飛び出た音のうち、50 Hz おきに並ぶ細い音（Suno の曲に多い、鳴り続ける高音）だけを線まで削ります。左右の広がりはそのままです。まだキンキンするときは「細い音を全部削る」をオンにすると、線より上に出た所を全部削ります（そのぶん音色や広がりも少し変わります）。線を下げるほど深く、上げるほど弱く削ります。計算し直すので反映に十数秒かかります</td></tr>
   <tr><td>後半の低音補正</td><td>弱め・標準・強め、補正の強さ（0〜150 %）</td><td>前半と比べて、後半で低音だけが大きくなる曲を見つけ、増えた分だけを下げます（音量は調整しません）。はっきりした曲だけ自動で ON になり、途中から新しい低音の楽器が入る曲は、意図した音かもしれないので OFF のままです。スイッチの ON / OFF で聴き比べられます。判定・グラフは上の説明と同じです（<a href="#j5">05</a>）</td></tr>
   <tr><td>キックを抑える</td><td>弱め・標準・強め、抑える量（0〜100 %）</td><td>その曲のふだんのキックより飛び出した一発だけを、150 Hz より下で下げます（最大 6 dB）。強めるほど、ふだんのキックにも少しかかります。曲全体の音量は同じです。強いキックは意図した音かもしれないので、最初は OFF で、自動では ON になりません。立ち上がりの速いベースなどに反応することもあります。GR は、いま下げている量です</td></tr>
   <tr><td>パンチ</td><td>アタック（低域）、余韻の締め、低域レベル</td><td>150 Hz 以下だけのトランジェント調整。キックを前に出します（マイナスで抑えます。自動ではキックが基準の範囲より強いときだけ）。</td></tr>
@@ -205,7 +205,7 @@
 <h3>曲はどこかにアップロードされますか？</h3>
 <p>されません。解析・処理・書き出しは、すべてお使いのブラウザの中で行われます。</p>
 <h3>高域が痛い／こもる</h3>
-<p>おすすめの「耳に痛い・刺さる」「シャリシャリ・ザラつきを抑える」「こもり・にごりを取る」を 1 段ずつ試してください。処理チェーンでは、ダイナミック EQ のシンバル抑え・シャリシャリ抑え・ハイハット抑え、高域シェルフ、ダイナミック EQ の「金物の立ち上がり丸め」で調整できます。チリチリ・シュワシュワした細かいざらつきは「磨き上げ」、ずっと鳴っている細いキーンという音は「シャリシャリ取り」の線を下げると減ります。</p>
+<p>おすすめの「耳に痛い・刺さる」「シャリシャリ・ザラつきを抑える」「こもり・にごりを取る」を 1 段ずつ試してください。処理チェーンでは、ダイナミック EQ のシンバル抑え・シャリシャリ抑え・ハイハット抑え、高域シェルフ、ダイナミック EQ の「金物の立ち上がり丸め」で調整できます。チリチリ・シュワシュワした細かいざらつきは「磨き上げ」、ずっと鳴っている細いキーンという音は「シャリシャリ取り」の「細い音を全部削る」をオンにするか、線を下げると減ります。</p>
 <h3>音が潰れて聴こえる</h3>
 <p>「自然に・つぶさない」側に動かすか、目標 LUFS を下げてください（-12〜-13 LUFS）。Limiter GR が大きく振れている場合は、音量を上げすぎています。</p>
 <h3>後半で低音がふくらむ／キックだけ飛び出す</h3>
@@ -344,7 +344,7 @@
   <li><b>Tone</b>: low cut, low shelf (freq, gain), low bell (freq, gain), mud (freq, gain), low-mid build-up (160), round outline (1.3k), pointiness (3.8k), high shelf (freq, gain) and air (16k). The shelf frequencies are set per song.</li>
   <li><b>Manual EQ</b>: 4 bands (freq, gain, Q), also draggable on the graph (drag = freq/gain, wheel = Q, double-click = flat).</li>
   <li><b>Polish</b> (Amount 0–150 %, 100 % to start): evens out the fine grain of a streamed or AI-generated top, bin by bin, for a glossier sound; does not change the brightness; takes some seconds to update.</li>
-  <li><b>Tone-line cleaner</b> (line height -6 to +6 dB, amount 0–100 %): draws a smooth line over 8–16 kHz and cuts only what stands above it; lower the line to cut deeper, raise it to cut less; takes some seconds to update.</li>
+  <li><b>Tone-line cleaner</b> (line height -6 to +6 dB, amount 0–100 %, cut every thin tone on/off): draws a smooth line over 8–16 kHz and cuts the thin tones on a 50 Hz grid (common in Suno songs) that stand above it, leaving the stereo width as it is; still shrill? "Cut every thin tone" takes down everything above the line (tone and width change a little more); lower the line to cut deeper, raise it to cut less; takes some seconds to update.</li>
   <li><b>Late low-end control</b> (Light / Standard / Strong, amount 0–150 %): takes down only the lows that grow in the second half of a song; level is not ridden. On by itself only in clear cases, off when a new low instrument enters mid-song. Same verdict and graphs as described above.</li>
   <li><b>Kick control</b> (Light / Standard / Strong, amount 0–100 %): takes down only the hits that jump above the song's usual kick, below 150 Hz, by up to 6 dB; the overall level stays the same. Off at first and never switched on automatically. It can also react to fast-attack bass. GR shows the reduction now.</li>
   <li><b>Punch</b>: attack (lows), tail tightening, low level (transients below 150 Hz; negative attack softens the kick, used automatically only when it is over the reference range).</li>
@@ -398,7 +398,7 @@
     <ul>
       <li>In the suggestions, try the harsh / fizzy / muddy rows one step at a time.</li>
       <li>In the chain, use the cymbal, fizz and hi-hat dynamic bells, the high shelf and the cymbal attack softening in the dynamic EQ.</li>
-      <li>Fine, grainy fizz: Polish. A thin, steady whine: lower the Tone-line cleaner's line.</li>
+      <li>Fine, grainy fizz: Polish. A thin, steady whine: turn on "Cut every thin tone" in the Tone-line cleaner, or lower its line.</li>
     </ul>
   </li>
   <li><b>Squashed?</b> Move toward "Natural", or lower the target to -12 to -13 LUFS.</li>

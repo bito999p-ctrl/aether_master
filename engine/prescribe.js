@@ -581,8 +581,8 @@ export function pinTen(auto, lines, section = []) {
   picks.sort((x, y) => x.hz - y.hz);
   const list = picks.map((l) => `${l.hz} Hz（+${l.promDb} dB${l.section ? '、曲の一部' : ''}）`).join('・');
   return { ...auto, decisions: { ...auto.decisions, tenLines: picks }, reasons: [...auto.reasons, { key: 'lineDb', text: tr(
-    `鳴り続ける高い音程の線 ${list} → 8〜16k になめらかな線を引き、線より上に出た所だけを線まで削る（線の高さは「シャリシャリ取り」で変えられる）`,
-    `Steady codec tone lines at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB${l.section ? ', part of the song' : ''})`).join(', ')} → a smooth line is drawn over 8-16 kHz and only what stands above it is cut down to it (height: "Tone-line cleaner")`) }] };
+    `鳴り続ける高い音程の線 ${list} → 8〜16k になめらかな線を引き、線より上に出た音のうち 50 Hz おきに並ぶもの（Suno に多い）だけを線まで削る（足りないときは「シャリシャリ取り」の「細い音を全部削る」をオン）`,
+    `Steady codec tone lines at ${picks.map((l) => `${l.hz} Hz (+${l.promDb} dB${l.section ? ', part of the song' : ''})`).join(', ')} → a smooth line is drawn over 8-16 kHz; of the tones above it, those on a 50 Hz grid (common in Suno songs) are cut down to it (not enough? turn on "Cut every thin tone" in the Tone-line cleaner)`) }] };
 }
 const HIGH_BELLS = ['high', 'fizz', 'top'];
 export function restHighBells(auto) {

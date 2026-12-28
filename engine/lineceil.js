@@ -5,7 +5,11 @@
 // what stands above the line is taken down to it, with a linear-phase FIR at ~1.3 Hz bins: the floor between the
 // tones stays untouched. First the whole song (loudest 30 % of frames), then 20 s windows (tones that stand out in
 // part of the song only). Runs on the source before the chain, so the live preview and the export hear the same.
-// Port of D:/MV/_aethermaster_short/ping/smooth.py (the prototype the user listened to).
+// Since 2026-12-28 the same steps as the stand-alone tool otokanna (github.com/bito999p-ctrl/otokanna); change both together:
+//   default  of the tones above the line, only those on the 50 Hz grid (Suno's own) are cut, by the same signal on both
+//            sides, so the stereo difference stays as it was
+//   more     everything above the line, each side on its own (what this module did before)
+//   both     keepQuiet() takes back what the long filter smears into gaps and in front of hits
 
 const N = 32768, TAPS = 65537, CONV = 262144;
 export const LINE_LO = 7800, LINE_HI = 16400, WHOLE_MARGIN = 0.3, SEC_MARGIN = 2.0, MAX_CUT = 24;
@@ -162,17 +166,27 @@ function filterMono(x, H) {
   return out;
 }
 
+// bins of the tones above the line c that sit on the 50 Hz grid (peak ±3 bins; within 1 Hz, peak place by parabola)
+function gridBins(d, c, df, k0) {
+  const on = new Uint8Array(d.length);
+  for (let i = 3; i < d.length - 3; i++) {
+    if (!(d[i] > c[i] && d[i] >= d[i - 1] && d[i] > d[i + 1])) continue;
+    const a = d[i - 1], b = d[i], e = d[i + 1], hz = df * (i + k0 + 0.5 * (a - e) / (a - 2 * b + e));
+    if (Math.abs(hz - 50 * Math.round(hz / 50)) <= 1) on.fill(1, i - 3, i + 4);
+  }
+  return on;
+}
 // gain (dB per bin) that brings the spectrum down to its line; iterated because the FFT window leaks
-function solveGain(M, fs, margin, loud, its) {
+function solveGain(M, fs, margin, loud, its, more) {
   const df = fs / N, k0 = Math.floor(6000 / df), k1 = Math.min(N / 2, Math.ceil(18200 / df)), K = k1 - k0;
   const db = (P) => Float64Array.from(P, (p) => 10 * Math.log10(p + 1e-20));
-  const d0 = db(spectrum(M, k0, k1, loud)), c = drawLine(d0, df, margin), g = new Float64Array(K);
+  const d0 = db(spectrum(M, k0, k1, loud)), c = drawLine(d0, df, margin), g = new Float64Array(K), on = more ? null : gridBins(d0, c, df, k0);
   let d = d0, any = false;
   for (let it = 0; it < its; it++) {
     if (it) d = db(spectrum(filterMono(M, firSpectrum(g, k0)), k0, k1, loud));
     for (let k = 0; k < K; k++) {
       const f = (k + k0) * df, w = Math.max(0, Math.min(1, (f - LINE_LO) / 300, (LINE_HI - f) / 300));
-      if (!(d0[k] > c[k]) || !w) continue;
+      if (!(d0[k] > c[k]) || !w || (on && !on[k])) continue;
       any = true;
       g[k] = Math.max(-MAX_CUT, Math.min(0, g[k] - (d[k] - c[k]) * w));
     }
@@ -183,13 +197,52 @@ function solveGain(M, fs, margin, loud, its) {
 const scaled = (g, amount) => (amount >= 1 ? g : g.map((v) => v * amount)); // amount: share (0-1) of the cut
 const mono = (L, R) => { const m = new Float32Array(L.length); for (let i = 0; i < m.length; i++) m[i] = 0.5 * (L[i] + R[i]); return m; };
 
-// { L, R } with everything above the line taken down to it.
+// The FIR is 1.5 s long, so what it takes out of a loud moment also leaks into the quiet around it. Short frames: where the
+// removed part is not smaller than the source itself, it is not removed there. y (what is left) is updated in place.
+function keepQuiet(x, y, fs) {
+  const w = 512 * Math.max(1, Math.round(fs / 48000)), hop = w / 4, H = w / 2, n = x[0].length, ord = order(w), tiny = 1e-20 * H * H;
+  const win = Float64Array.from({ length: w }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / w));
+  const f64 = (k) => new Float64Array(k), sr = f64(w), si = f64(w), dr = f64(w), di = f64(w), er = f64(w), ei = f64(w);
+  const ps = [f64(H + 1), f64(H + 1)], pd = [f64(H + 1), f64(H + 1)], g = [f64(H + 1), f64(H + 1)], acc = [f64(w), f64(w)];
+  const power = (re, im, P) => { // of the two real signals in re and im
+    for (let k = 0; k <= H; k++) {
+      const u = ord[k], m = ord[(w - k) % w], ar = re[u] + re[m], ai = im[u] - im[m], br = im[u] + im[m], bi = re[m] - re[u];
+      P[0][k] = 0.25 * (ar * ar + ai * ai); P[1][k] = 0.25 * (br * br + bi * bi);
+    }
+  };
+  const near = (P, k) => { let s = 0; for (let j = Math.max(0, k - 2); j <= Math.min(H, k + 2); j++) s += P[j]; return s / 5; };
+  for (let s = -3 * hop; s < n; s += hop) {
+    for (let i = 0; i < w; i++) {
+      const k = s + i, ok = k >= 0 && k < n;
+      sr[i] = ok ? x[0][k] * win[i] : 0; si[i] = ok ? x[1][k] * win[i] : 0;
+      dr[i] = ok ? (x[0][k] - y[0][k]) * win[i] : 0; di[i] = ok ? (x[1][k] - y[1][k]) * win[i] : 0;
+    }
+    fwd(sr, si); fwd(dr, di);
+    power(sr, si, ps); power(dr, di, pd);
+    for (let c = 0; c < 2; c++) for (let k = 0; k <= H; k++) g[c][k] = Math.max(0, Math.min(1, (near(ps[c], k) / (near(pd[c], k) + tiny) - 1) / 3));
+    for (let k = 0; k < w; k++) { // left * its gain + i * right * its gain
+      const u = ord[k], m = ord[(w - k) % w], q = k <= H ? k : w - k, a = 0.5 * g[0][q], b = 0.5 * g[1][q];
+      const ar = a * (dr[u] + dr[m]), ai = a * (di[u] - di[m]), br = b * (di[u] + di[m]), bi = b * (dr[m] - dr[u]);
+      er[u] = ar - bi; ei[u] = ai + br;
+    }
+    bwd(ei, er); // inverse
+    for (let i = 0; i < w; i++) { acc[0][i] += er[i] * win[i]; acc[1][i] += ei[i] * win[i]; }
+    for (let i = 0; i < hop; i++) { // done with these samples (sum of the squared windows = 1.5)
+      const k = s + i;
+      if (k >= 0 && k < n) for (let c = 0; c < 2; c++) y[c][k] = x[c][k] - acc[c][i] / (1.5 * w);
+    }
+    for (const a of acc) { a.copyWithin(0, hop); a.fill(0, w - hop); }
+  }
+}
+
+// { L, R } with the tones above the line taken down to it.
 //   lineDb: moves the line (dB; < 0 lower = cuts more, > 0 higher = cuts less), amount: 0-1 share of the cut
-export function lineCeiling(L, R, fs, { lineDb = 0, amount = 1 } = {}, onProgress = () => {}) {
+//   more: false = only the 50 Hz grid tones, stereo difference kept; true = everything above the line
+export function lineCeiling(L, R, fs, { lineDb = 0, amount = 1, more = false } = {}, onProgress = () => {}) {
   const n = L.length;
   if (!(amount > 0) || n < 4 * N || fs / 2 < LINE_HI) return { L, R };
   let y = [L, R];
-  const s1 = solveGain(mono(L, R), fs, WHOLE_MARGIN + lineDb, true, 4);
+  const s1 = solveGain(mono(L, R), fs, WHOLE_MARGIN + lineDb, true, 4, more);
   onProgress(0.4);
   if (s1) y = filterPair(L, R, firSpectrum(scaled(s1.g, amount), s1.k0));
   onProgress(0.5);
@@ -201,7 +254,7 @@ export function lineCeiling(L, R, fs, { lineDb = 0, amount = 1 } = {}, onProgres
     let pk = 0; for (let i = i0; i < i1; i++) pk = Math.max(pk, Math.abs(y[0][i]), Math.abs(y[1][i]));
     let z = [sL, sR].map((x) => ({ x, off: p0 }));
     if (i1 - i0 > 8 * fs && pk > 0.01) {
-      const s = solveGain(mono(sL, sR), fs, SEC_MARGIN + lineDb, false, 2);
+      const s = solveGain(mono(sL, sR), fs, SEC_MARGIN + lineDb, false, 2, more);
       if (s) { // only the 20 s plus the FIR's reach
         const e0 = Math.max(p0, i0 - TAPS), e1 = Math.min(p1, i1 + TAPS), o = filterPair(y[0].subarray(e0, e1), y[1].subarray(e0, e1), firSpectrum(scaled(s.g, amount), s.k0));
         z = o.map((x) => ({ x, off: e0 }));
@@ -216,5 +269,7 @@ export function lineCeiling(L, R, fs, { lineDb = 0, amount = 1 } = {}, onProgres
   for (let i = 0; i < n; i++) {
     if (ww[i] > 1e-6) { oL[i] /= ww[i]; oR[i] /= ww[i]; } else { oL[i] = y[0][i]; oR[i] = y[1][i]; }
   }
+  keepQuiet([L, R], [oL, oR], fs);
+  if (!more) for (let i = 0; i < n; i++) { const m = 0.5 * (oL[i] - L[i] + oR[i] - R[i]); oL[i] = L[i] + m; oR[i] = R[i] + m; }
   return { L: oL, R: oR };
 }

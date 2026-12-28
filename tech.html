@@ -87,7 +87,7 @@
 <h3>磨き上げ（下処理）</h3>
 <p>STFT（1024 点・ホップ 256、Mid と Side）で、周波数ごとのゲインだけを動かします。①周波数方向の上側の包絡線より 6 dB 以上沈んだビンを包絡線へ向けて持ち上げる（最大 6 dB、約 1.5〜3 kHz 以上）、②4〜16 kHz 帯の速い追従と遅い追従の差でアタックの瞬間を約 1 dB 抑え、余韻と大きい区間を少し持ち上げる、③周りのビンより飛び出たビン・自分の直前より急に大きくなったビンを少し下げ、沈んだビンを少し上げる（因果的）。固定の高域持ち上げは行わず、明るさはトーンの自動設定に任せます。「かける量」（0〜150 %、既定 100 %）はすべてのゲイン（dB）にかかる倍率です。</p>
 <h3>シャリシャリ取り（下処理）</h3>
-<p>AI 生成音源に多い、鳴り続ける細い音程の線（例：10368 / 12200 / 12400 Hz、周囲より +8〜13 dB）を取ります。32768 点の長い FFT（約 1.3 Hz 間隔）で 7.8〜16.4 kHz のスペクトルを測り、±300 Hz の 85 パーセンタイルをなめらかにした「線」を引きます。線より上に出た所だけを、線まで下げます（最大 24 dB、直線位相 FIR。線と線の間の床はそのまま）。まず曲全体（大きい 30 % のフレーム、余裕 0.3 dB）で、次に 20 秒ごとの窓（余裕 2 dB）で、曲の一部だけで目立つ線も取ります。</p>
+<p>AI 生成音源に多い、鳴り続ける細い音程の線（例：10368 / 12200 / 12400 Hz、周囲より +8〜13 dB）を取ります。32768 点の長い FFT（約 1.3 Hz 間隔）で 7.8〜16.4 kHz のスペクトルを測り、±300 Hz の 85 パーセンタイルをなめらかにした「線」を引きます。線より上に出た山のうち、50 Hz の倍数から ±1 Hz に立つもの（Suno の曲に多い細い音）だけを、線まで下げます（最大 24 dB、直線位相 FIR。まわりの床はそのまま）。まず曲全体（大きい 30 % のフレーム、余裕 0.3 dB）で、次に 20 秒ごとの窓（余裕 2 dB）で、曲の一部だけで目立つ線も取ります。左右には同じ信号を引くので、左右の差（広がり）は元のままです。「細い音を全部削る」をオンにすると、50 Hz の倍数に関係なく線より上を全部、左右別々に下げます。どちらの場合も、最後に 512 点の短い FFT で「取り除いた音が元の音と同じくらい大きい所」を見つけ、そこでは取り除きません（長いフィルターの滲みが、音の切れ目や打音の直前に出るのを防ぎます）。</p>
 <ul>
   <li><b>線の高さ</b>（-6〜+6 dB）：線を上下させます。下げるほど深く、上げるほど弱く削ります。</li>
   <li><b>削る量</b>（0〜100 %、既定 100 %）：削る量の倍率です。</li>
@@ -183,7 +183,7 @@
 <div class="tw"><table>
   <tr><th>項目</th><th>自動設定</th></tr>
   <tr><td>磨き上げ</td><td>常に 100 %</td></tr>
-  <tr><td>シャリシャリ取り</td><td>常に ON（線の高さ 0 dB、削る量 100 %）。8〜16 kHz に鳴り続ける線が見つかった曲は、その周波数と突出量を理由に表示し、10 kHz 付近の広いカット（10 kHz 付近の痛さ）は入れません</td></tr>
+  <tr><td>シャリシャリ取り</td><td>常に ON（線の高さ 0 dB、削る量 100 %、50 Hz おきの細い音だけ）。8〜16 kHz に鳴り続ける線が見つかった曲は、その周波数と突出量を理由に表示し、10 kHz 付近の広いカット（10 kHz 付近の痛さ）は入れません</td></tr>
   <tr><td>後半の低音補正</td><td>重さ 250 以上で ON（100 %）。途中から新しい低音の層が入る曲は OFF</td></tr>
   <tr><td>キックを抑える</td><td>常に OFF</td></tr>
   <tr><td>金物の立ち上がり丸め</td><td>鋭いアタックの割合 0.5〜3 % に比例して 0〜4 dB</td></tr>
@@ -307,7 +307,7 @@
 <h2><span class="n">04</span>Modules</h2>
 <ul>
   <li><b>Polish</b> (source pre-pass): STFT 1024 / hop 256 on Mid and Side, per-bin gains only: (1) bins sunk over 6 dB under the upper envelope across frequency are lifted toward it (max 6 dB, above ~1.5–3 kHz); (2) fast vs slow followers of the 4–16 kHz band pull each hit down about 1 dB and lift the tail and louder passages a little; (3) a bin standing above its neighbours or jumping above its own recent level is taken down a little, a sunk one lifted (causal). No static high lift: brightness is left to the tone auto pass. The amount (0–150 %, default 100 %) scales every gain in dB.</li>
-  <li><b>Tone-line cleaner</b> (source pre-pass): removes the steady, thin codec tones of AI-generated audio (e.g. 10368 / 12200 / 12400 Hz, +8–13 dB over their surroundings). A 32768-point FFT (~1.3 Hz bins) over 7.8–16.4 kHz; the line is the smoothed 85th percentile over ±300 Hz plus a margin. Only what stands above the line is taken down to it (at most 24 dB, linear-phase FIR; the floor between tones is untouched), first over the whole song (loudest 30 % of frames, 0.3 dB margin), then in 20 s windows (2 dB margin) for tones that stand out in part of the song. Line height (-6 to +6 dB) moves the line; amount (0–100 %, default 100 %) scales the cut.</li>
+  <li><b>Tone-line cleaner</b> (source pre-pass): removes the steady, thin codec tones of AI-generated audio (e.g. 10368 / 12200 / 12400 Hz, +8–13 dB over their surroundings). A 32768-point FFT (~1.3 Hz bins) over 7.8–16.4 kHz; the line is the smoothed 85th percentile over ±300 Hz plus a margin. Of the peaks above the line, those within ±1 Hz of a multiple of 50 Hz (common in Suno songs) are taken down to it (at most 24 dB, linear-phase FIR; the floor around them is untouched), first over the whole song (loudest 30 % of frames, 0.3 dB margin), then in 20 s windows (2 dB margin) for tones that stand out in part of the song. The same signal is subtracted from both sides, so the stereo difference stays as it was. "Cut every thin tone" takes down everything above the line instead, each side on its own. In both modes a last pass with a short 512-point FFT skips the removal wherever the removed part is about as large as the source itself, so the long filter does not smear into gaps or in front of hits. Line height (-6 to +6 dB) moves the line; amount (0–100 %, default 100 %) scales the cut.</li>
   <li><b>Late low-end control</b> (source pre-pass): four bands (30–60 / 60–125 / 125–250 / 250–500 Hz) in 5 s windows (1 s hop), each compared with first-half windows whose 500 Hz–4 kHz level is within ±2 dB. Where a band has grown 2 dB or more beyond what the mids grew, it is taken down by that much (at most 4 dB, 6 dB for a new low layer; cut only, zero phase). Level is never ridden. Amount (0–150 %): 100 % (Standard) = 1.5× the measured cut, Light 65 %, Strong 135 %; 250–500 Hz (voice / guitar body) never above 1×, and no moment is cut more than it grew. Auto: on (100 %) when the total cut × seconds is 250 or more, except when a new low layer enters mid-song (may be intended).</li>
   <li><b>Tone EQ</b> (RBJ biquads):
     <ul>

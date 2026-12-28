@@ -47,7 +47,7 @@ export class Session {
     this.diag.lowDrift = lowDrift(this.srcL, this.srcR, this.fs);
     return this.diag;
   }
-  // The source with everything above the smooth 8-16 kHz line taken down to it, for these params (lineceil.js).
+  // The source with the tones above the smooth 8-16 kHz line taken down to it, for these params (lineceil.js).
   // Every render starts here; the two last settings are kept, so module on/off and undo are instant.
   ensureLine(p, onProgress) {
     // gloss (gloss.js) first, on the untouched source; the line and the late-lows fix then work on its output
@@ -57,8 +57,8 @@ export class Session {
       if (!this.glossOut || this.glossOut.key !== gk) this.glossOut = { key: gk, ...gloss(this.srcL, this.srcR, this.fs, ga, onProgress) };
       base = this.glossOut;
     }
-    const amount = p.off && p.off.line ? 0 : Math.max(0, Math.min(1, (p.lineMix ?? 100) / 100)), lineDb = p.lineDb ?? 0;
-    const key = amount > 0 ? `${gk}|${lineDb}|${amount}` : gk || 'none';
+    const amount = p.off && p.off.line ? 0 : Math.max(0, Math.min(1, (p.lineMix ?? 100) / 100)), lineDb = p.lineDb ?? 0, more = !!p.lineMore;
+    const key = amount > 0 ? `${gk}|${lineDb}|${amount}|${+more}` : gk || 'none';
     // late low-end growth on top of the line (lowdrift.js); 0 = the source is untouched
     const dm = p.off && p.off.drift ? 0 : (p.driftMix ?? 0) / 100;
     const moves = dm > 0 ? (this.diag && this.diag.lowDrift ? this.diag.lowDrift : lowDrift(this.srcL, this.srcR, this.fs)).moves : [];
@@ -66,7 +66,7 @@ export class Session {
     if (full === this.lineKey && !(p.clarLoDb > 0 || p.clarHiDb > 0)) return;
     const cache = this.lineCache ||= new Map();
     let o = amount > 0 ? cache.get(key) : base;
-    if (!o) o = lineCeiling(base.L, base.R, this.fs, { lineDb, amount }, onProgress);
+    if (!o) o = lineCeiling(base.L, base.R, this.fs, { lineDb, amount, more }, onProgress);
     if (amount > 0) { cache.delete(key); cache.set(key, o); if (cache.size > 2) cache.delete(cache.keys().next().value); }
     if (full !== key) {
       const dc = this.driftCache ||= new Map();
@@ -441,7 +441,7 @@ export class Session {
     const gx = cutOut(g);
     fx.gloss = g === src ? null : diff(gx, maps(cutOut(src)));
     const la = off.line ? 0 : Math.max(0, Math.min(1, (params.lineMix ?? 100) / 100));
-    const ln = la > 0 ? this.lineCache?.get(`${ga > 0 ? `g${ga}` : ''}|${params.lineDb ?? 0}|${la}`) : null;
+    const ln = la > 0 ? this.lineCache?.get(`${ga > 0 ? `g${ga}` : ''}|${params.lineDb ?? 0}|${la}|${params.lineMore ? 1 : 0}`) : null;
     const lx = ln ? cutOut(ln) : gx;
     fx.line = ln ? diff(lx, maps(gx)) : null;
     fx.drift = off.drift || !((params.driftMix ?? 0) > 0) ? null : this.L === (ln || g).L ? { mean: 0, p99: 0 } : diff(cutOut(this), maps(lx));

@@ -28,6 +28,7 @@ export const GROUPS = [
   [tr('シャリシャリ取り（なめらかな線）', 'Tone-line cleaner (smooth line)'), [
     ['lineDb', tr('線の高さ（低い＝深く）', 'Line height (low = deep)'), -6, 6, 0.5, 'dB'],
     ['lineMix', tr('削る量', 'Amount'), 0, 100, 5, '%'],
+    ['lineMore', tr('足りないとき：細い音を全部削る', 'Cut every thin tone'), 0, 1, 1, ''],
   ]],
   [tr('後半の低音補正', 'Late low-end control'), [
     ['driftMix', tr('補正の強さ', 'Amount'), 0, 150, 5, '%'],

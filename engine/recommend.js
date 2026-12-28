@@ -125,7 +125,7 @@ export function moduleSummaries(p, { fx = null, glueGr = null, limGr = null } = 
     pct(eqs.reduce((a, i) => a + Math.abs(p[`eq${i}Db`]), 0), 12));
 
   set('gloss', tr(`量 ${Math.round(p.glossMix ?? 0)}%`, `Amount ${Math.round(p.glossMix ?? 0)}%`), pct(p.glossMix ?? 0, 150));
-  set('line', tr(`線の高さ ${sgn(p.lineDb ?? 0)} dB・量 ${Math.round(p.lineMix ?? 100)}%`, `Line ${sgn(p.lineDb ?? 0)} dB, amount ${Math.round(p.lineMix ?? 100)}%`), pct(p.lineMix ?? 100, 100) * 0.4);
+  set('line', tr(`線の高さ ${sgn(p.lineDb ?? 0)} dB・量 ${Math.round(p.lineMix ?? 100)}%${p.lineMore ? '・全部' : ''}`, `Line ${sgn(p.lineDb ?? 0)} dB, amount ${Math.round(p.lineMix ?? 100)}%${p.lineMore ? ', every tone' : ''}`), pct(p.lineMix ?? 100, 100) * 0.4);
   set('drift', (p.driftMix ?? 0) > 0 ? tr(`量 ${Math.round(p.driftMix)}%`, `Amount ${Math.round(p.driftMix)}%`) : tr('補正なし', 'No correction'), pct(p.driftMix ?? 0, 100));
   set('kick', (p.kickMix ?? 0) > 0 ? tr(`量 ${Math.round(p.kickMix)}%`, `Amount ${Math.round(p.kickMix)}%`) : tr('抑えない', 'Off'), pct(p.kickMix ?? 0, 100));
 
